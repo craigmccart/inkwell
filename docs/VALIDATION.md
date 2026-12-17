@@ -23,7 +23,7 @@ The installed model test discovered Qwen, verified the connection, corrected “
 
 Both manifests request storage, extra local storage and active-tab access. The content scripts run on HTTP and HTTPS pages and related frames. Additional host permissions are limited to HTTP on localhost and 127.0.0.1. The [privacy notice](../PRIVACY.md) covers what can enter a check and what stays in browser storage.
 
-Gitleaks found no secrets in either extracted package or the built website. A comparison of the dependency manifest and lockfile against the 13 open Dependabot alerts on the default branch found no affected versions in this candidate. The alerts span seven packages and remain attached to the default branch.
+Gitleaks found no secrets in either extracted package or the built website. At 02:01 UTC on 17 December 2026, the candidate manifest and lockfile matched none of the 14 open Dependabot alerts on the default branch. This includes the [Vite development server advisory](https://github.com/advisories/GHSA-p4f5-76q4-ffq7). The candidate locks Vite to 8.4.4. Recheck the current alerts before merging.
 
 The public repository's CodeQL workflow was disabled for inactivity. A local run of CodeQL CLI 2.27.7 used the [repository configuration](../.github/codeql/codeql-config.yml) on a Git archive. It covered the five workflow files and 146 JavaScript and TypeScript files in scope. The configuration excludes three HTML test harnesses. There were no Actions findings and one JavaScript warning.
 
