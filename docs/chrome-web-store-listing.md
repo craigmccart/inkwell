@@ -4,7 +4,7 @@ Draft listing for 0.3.0 beta. No store submission.
 
 ## Description
 
-Check English spelling and grammar as you type. Inkwell waits for a pause and marks possible mistakes. Click an underline to review the change. Accept, dismiss, undo or add a spelling to your personal dictionary.
+Check English spelling and grammar as you type. Inkwell waits for a pause and marks possible mistakes. Click a marked word or press Alt+Shift+G to review the change. Apply, dismiss, undo or add a spelling to your personal dictionary.
 
 Use My Inkwell for longer drafts, document imports, formatting and local backups. Choose offline checks or connect a local Ollama installation for contextual suggestions. Rewrites and tone estimates run on request. You can pause checking or disable it for a site.
 

@@ -4,11 +4,11 @@ Applies to the 0.3.0 beta candidate. Updated 17 December 2026.
 
 ## What is checked
 
-The website demo runs UK spelling and rules in memory. It makes no requests containing your draft and saves no writing. A website host can receive normal asset requests and browser metadata.
+The website demo runs UK spelling and rules in memory. It makes no requests containing your draft and saves no writing. A website host can receive normal asset requests and browser metadata. Other browser extensions with access to the page may still be able to read what you type.
 
-The extension needs access to ordinary web pages and frames to find editable fields and show corrections. After consent, trusted edits trigger checks of supported fields. The extension skips recognised sensitive fields, search inputs and code editors. Custom fields can hide their purpose. Disable checking on sensitive sites. The page you are writing on can still receive or autosave your work.
+The extension runs on HTTP and HTTPS pages and related frames to find editable fields and show corrections. Once you consent, an edit starts automatic checking. Focusing a prefilled field does not start it. You can separately request help with selected text. Inkwell skips recognised sensitive fields, search inputs and code editors. It checks controls and labels for signs of passwords, verification codes, payment details and similar data. Custom fields can hide their purpose. Disable checking on sensitive sites. The page you are writing on can still receive or autosave your work.
 
-Offline mode uses bundled dictionaries and rules. In optional AI mode, Inkwell can send text from supported fields and open documents to Ollama running on the same computer. Rewrites can include nearby context and document goals. Tone review can include a selection or document text. Model discovery and connection tests contact the local service. Inkwell checks that Ollama reports cloud features disabled and that the model is installed locally. Only use a local process you trust.
+Offline mode uses bundled dictionaries and rules. In optional AI mode, Inkwell can send text from supported fields and open documents to Ollama running on the same computer. Rewrites can include nearby context and document goals. Tone review can include a selection or document text. Skipping corrections inside an address or code sample does not remove it from the surrounding passage. Model discovery and connection tests contact the local service. Inkwell checks that Ollama reports cloud features disabled and that the model is installed locally. Only use a local process you trust.
 
 ## Storage and controls
 

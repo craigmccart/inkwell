@@ -20,13 +20,15 @@
 <h2 id="install">Install the beta</h2>
 <ol><li>Download the matching Chrome or Edge ZIP from the <a href="https://github.com/craigmccart/inkwell/releases">GitHub releases</a> page when 0.3.0 becomes available. During review, use the candidate archive supplied with the build.</li>
 <li>Extract it to a folder you will keep. Open <code>chrome://extensions</code> or <code>edge://extensions</code> and enable Developer mode. Choose <strong>Load unpacked</strong> and select the folder containing manifest.json.</li>
-<li>Read the privacy notice, choose offline checking, tick the box and save. Refresh existing tabs. Try typing “I will recieve it.” in a normal writing field.</li></ol>
+<li>Read the privacy notice, keep offline checking selected, tick the box and choose <strong>Save settings</strong>. Refresh existing tabs. Try typing “I will recieve it.” in a normal writing field.</li></ol>
 <p>Updating an unpacked copy? Back up your documents first. Replace the files in the same folder and click Reload. Removing the extension can erase local data.</p>
 <h2>Check your writing</h2>
-<p>Pause briefly after typing. Click an underline or use the review button beside the field. Apply a correction, dismiss it or save a spelling to your dictionary. Use Ctrl+Z to undo an edit. You can pause checking for 15 minutes or switch it off for a website in the popup.</p>
+<p>Pause briefly after typing. Click a marked word or press <strong>Alt+Shift+G</strong> to review the suggestion at the cursor or the first one in view. Apply it, dismiss it or save the spelling to your dictionary. Escape closes the card. Ctrl+Z undoes a change.</p>
+<p>Use the toolbar popup to pause checking for 15 minutes or switch it off for one website. If you use another writing assistant, try pausing one of them to avoid duplicate underlines.</p>
 <h2 id="ai">Connect local AI</h2>
 <p>Install <a href="https://ollama.com">Ollama</a> and download the tested model with <code>ollama pull qwen2.5:7b-instruct</code>. Allow about 4.7 GB for the download.</p>
-<p>In Settings choose AI-assisted checking. Expand the private setup and run the displayed commands in a new PowerShell window. Choose Use private address, then Fetch models. Pick the downloaded model and save. Leave that window open during use.</p>
+<p>In Settings choose AI-assisted checking. Expand the Windows instructions, read them and choose <strong>Copy commands</strong>. Paste them into a new PowerShell window and press Enter. Leave that window open while writing.</p>
+<p>Choose <strong>Use private address</strong>, then <strong>Fetch models</strong>. Pick the downloaded model and choose <strong>Save &amp; test</strong>. Close the PowerShell window when you finish.</p>
 <p>For an existing server, disable cloud features with <code>OLLAMA_NO_CLOUD=1</code> and allow the exact extension origin shown in Settings. Restart Ollama. If its local-only status cannot be verified, offline suggestions remain available.</p>
 <p>Select text in a supported field and press Alt+Shift+R to request writing tools. In My Inkwell use Rewrite in the toolbar. Read the proposal before applying it.</p>
 <h2 id="documents">My Inkwell</h2>
