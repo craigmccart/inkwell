@@ -2,7 +2,7 @@ import { configDefaults, defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
-    // An archived checkout must not duplicate or mask the current source tests.
-    exclude: [...configDefaults.exclude, '**/.worktrees/**'],
+    // Archived checkouts and generated build output can contain copies of the tests.
+    exclude: [...configDefaults.exclude, '**/.worktrees/**', '**/.output/**'],
   },
 });

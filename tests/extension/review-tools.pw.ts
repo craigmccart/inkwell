@@ -69,6 +69,28 @@ test('selection rewrite shows a reviewed proposal, reading-ease meter and cancel
   } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
 });
 
+test('Word text resembling HTML stays literal in the editor after a reload', async () => {
+  const requests: string[] = [];
+  context.on('request', request => { if (/^https?:/.test(request.url())) requests.push(request.url()); });
+  const page = await context.newPage();
+  await page.goto(base + '/dashboard.html');
+  const text = 'Write <strong>A & B</strong> and <a href="https://example.org/">a link</a> as plain text.';
+  await page.locator('#import-file-input').setInputFiles({
+    name: 'Literal text.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    buffer: Buffer.from(buildDocx(text)),
+  });
+  const editor = page.getByRole('textbox', { name: 'Document editor', exact: true });
+  for (const reload of [false, true]) {
+    if (reload) {
+      await page.reload();
+      await page.locator('#document-list').getByText('Literal text', { exact: true }).click();
+    }
+    await expect(editor).toHaveText(text);
+    await expect(editor.locator('a, strong')).toHaveCount(0);
+  }
+  expect(requests).toEqual([]);
+});
+
 test('imports PDF, Word, Markdown and text using only bundled readers', async () => {
   const print = await context.newPage(); await print.setContent('<p>A locally imported PDF.</p>');
   const pdf = await print.pdf(); await print.close();

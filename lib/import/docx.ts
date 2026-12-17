@@ -9,12 +9,33 @@ export class DocxError extends Error {}
 
 const UNSUPPORTED_XML_DECLARATION = /<!\s*(?:DOCTYPE|ENTITY)\b/iu;
 
-function parseXml(xml:string):XMLDocument {
-  if(xml.length>16*1024*1024 || UNSUPPORTED_XML_DECLARATION.test(xml))throw new DocxError('The document contains oversized or unsupported XML.');
-  const doc=new DOMParser().parseFromString(xml,'application/xml');
-  if(doc.getElementsByTagName('parsererror').length)throw new DocxError('The document contents could not be read.');
-  const stack:Array<{node:Element;depth:number}>=[{node:doc.documentElement,depth:0}];let count=0;
-  while(stack.length){const {node,depth}=stack.pop()!;if(depth>64 || ++count>500_000)throw new DocxError('The document XML is too complex.');for(const child of Array.from(node.children))stack.push({node:child,depth:depth+1});}
+const HYPERLINK_TYPES = new Set([
+  'http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink',
+  'http://purl.oclc.org/ooxml/officeDocument/relationships/hyperlink',
+]);
+
+/** Shared by the main document, relationships and numbering parts. */
+function parseXml(xml: string): XMLDocument {
+  if (xml.length > 16 * 1024 * 1024) throw new DocxError('The document XML is too large.');
+  if (UNSUPPORTED_XML_DECLARATION.test(xml)) {
+    throw new DocxError('The document contains unsupported XML declarations.');
+  }
+
+  // Detached XML only. No parsed nodes enter the page. Runs become text and
+  // supported attributes go through validateEditorDocument before rendering.
+  // codeql[js/xss-through-dom]
+  const doc = new DOMParser().parseFromString(xml, 'application/xml');
+  if (!doc.documentElement || doc.getElementsByTagName('parsererror').length) {
+    throw new DocxError('The document contents could not be read.');
+  }
+  let count = 0;
+  function checkDepth(node: Element, depth: number): void {
+    if (depth > 64 || ++count > 500_000) throw new DocxError('The document XML is too complex.');
+    for (let child = node.firstElementChild; child; child = child.nextElementSibling) {
+      checkDepth(child, depth + 1);
+    }
+  }
+  checkDepth(doc.documentElement, 0);
   return doc;
 }
 
@@ -53,17 +74,7 @@ function paragraphText(paragraph: Element): string {
 
 /** Converts WordprocessingML to plain text, one line per paragraph. */
 export function documentXmlToText(xml: string): string {
-  if (UNSUPPORTED_XML_DECLARATION.test(xml)) {
-    throw new DocxError('The document contains unsupported XML declarations.');
-  }
-
-  // This creates a detached XML document. Parsed nodes are never attached to
-  // an HTML document, and this module only reads textContent from w:t nodes.
-  // codeql[js/xss-through-dom]
   const doc = parseXml(xml);
-  if (doc.getElementsByTagName('parsererror').length > 0) {
-    throw new DocxError('The document’s contents could not be read.');
-  }
 
   const paragraphs: string[] = [];
   const all = doc.getElementsByTagName('*');
@@ -100,13 +111,18 @@ export async function extractDocxText(buffer: ArrayBuffer): Promise<string> {
 export async function extractDocxDocument(buffer:ArrayBuffer):Promise<JSONContent>{
   const xml=await readZipEntry(buffer,'word/document.xml');
   if(!xml)throw new DocxError('That file has no Word document content.');
-  documentXmlToText(xml); // Same parser-error and forbidden declaration checks.
   const parsed=parseXml(xml);
   const relationships=await readZipEntry(buffer,'word/_rels/document.xml.rels');
   const links=new Map<string,string>();
-  if(relationships){
-    const rels=parseXml(relationships);
-    for(const node of Array.from(rels.getElementsByTagName('*')))if(node.localName==='Relationship' && safeLink(node.getAttribute('Target')??''))links.set(node.getAttribute('Id')!,node.getAttribute('Target')!);
+  if (relationships) {
+    const rels = parseXml(relationships);
+    for (const node of Array.from(rels.getElementsByTagName('*'))) {
+      if (node.localName !== 'Relationship' || node.getAttribute('TargetMode') !== 'External') continue;
+      if (!HYPERLINK_TYPES.has(node.getAttribute('Type') ?? '')) continue;
+      const id = node.getAttribute('Id');
+      const target = node.getAttribute('Target');
+      if (id && target && safeLink(target)) links.set(id, target);
+    }
   }
   const numbering=await readZipEntry(buffer,'word/numbering.xml');
   const listKinds=new Map<string,string>();

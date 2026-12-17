@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { deflateRawSync } from 'node:zlib';
-import { documentXmlToText, extractDocxText } from '../lib/import/docx';
+import { documentXmlToText, extractDocxDocument, extractDocxText } from '../lib/import/docx';
+import { documentHtml, documentText } from '../lib/editor/document';
 import { readZipEntry } from '../lib/import/zip';
 import { importFile, isSupportedFile, MAX_TEXT_CHARS } from '../lib/import/index';
 
@@ -169,6 +170,55 @@ describe('docx text extraction', () => {
       </w:document>`;
 
     expect(() => documentXmlToText(xml)).toThrow(/unsupported XML declarations/i);
+  });
+
+  it('parses the document body once as detached XML and preserves markup as text', async () => {
+    const xml = DOCUMENT_XML.replace('Their was a problem', '&lt;strong&gt;A &amp; B&lt;/strong&gt;');
+    const parser = vi.spyOn(DOMParser.prototype, 'parseFromString');
+    try {
+      const doc = await extractDocxDocument(makeZip([{ name: 'word/document.xml', content: xml }]));
+      expect(parser.mock.calls).toEqual([[xml, 'application/xml']]);
+      expect(documentText(doc)).toContain('<strong>A & B</strong>');
+      expect(documentHtml(doc)).toContain('&lt;strong&gt;A &amp; B&lt;/strong&gt;');
+      expect(documentHtml(doc)).not.toContain('<strong>');
+    } finally {
+      parser.mockRestore();
+    }
+  });
+
+  it.each(['word/document.xml', 'word/_rels/document.xml.rels', 'word/numbering.xml'])(
+    'rejects unsupported declarations in %s during rich import', async (name) => {
+      const entries = name === 'word/document.xml' ? [] : [{ name: 'word/document.xml', content: DOCUMENT_XML }];
+      entries.push({ name, content: '<!DOCTYPE document><document/>' });
+      await expect(extractDocxDocument(makeZip(entries))).rejects.toThrow(/unsupported XML declarations/i);
+    },
+  );
+
+  it('bounds nesting in both plain and formatted Word imports', async () => {
+    const xml = '<root>' + '<item>'.repeat(65) + 'text' + '</item>'.repeat(65) + '</root>';
+    expect(() => documentXmlToText(xml)).toThrow(/too complex/i);
+    await expect(extractDocxDocument(makeZip([{ name: 'word/document.xml', content: xml }]))).rejects.toThrow(/too complex/i);
+  });
+
+  it('only preserves links with a matching external hyperlink relationship and a supported address', async () => {
+    const xml = DOCUMENT_XML.replace('<w:body>', '<w:body xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">')
+      .replace('<w:r><w:t>Kept.</w:t></w:r>', ['valid', 'attachment', 'internal', 'file'].map(id =>
+        `<w:hyperlink r:id="${id}"><w:r><w:t>${id}</w:t></w:r></w:hyperlink>`).join(''));
+    const type = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/';
+    const rels = `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+        <Relationship Id="valid" Type="${type}hyperlink" TargetMode="External" Target="https://example.org/article"/>
+        <Relationship Id="attachment" Type="${type}image" TargetMode="External" Target="https://example.org/photo"/>
+        <Relationship Id="internal" Type="${type}hyperlink" Target="https://example.org/local"/>
+        <Relationship Id="file" Type="${type}hyperlink" TargetMode="External" Target="file:///note.txt"/>
+      </Relationships>`;
+    const doc = await extractDocxDocument(makeZip([
+      { name: 'word/document.xml', content: xml },
+      { name: 'word/_rels/document.xml.rels', content: rels },
+    ]));
+    expect(documentText(doc)).toContain('validattachmentinternalfile');
+    const html = documentHtml(doc);
+    expect(html.match(/<a /g)).toHaveLength(1);
+    expect(html).toContain('href="https://example.org/article"');
   });
 
   it('extracts from a whole docx archive', async () => {

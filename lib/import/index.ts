@@ -1,6 +1,6 @@
 // Turns a picked or dropped file into plain text for a new Inkwell document.
 // Everything runs locally in the page — no upload, no server.
-import { DocxError, extractDocxText, extractDocxDocument } from './docx';
+import { DocxError, extractDocxDocument } from './docx';
 import type { JSONContent } from '@tiptap/core';
 import { documentText } from '../editor/document';
 import { PdfError } from './pdfError';
