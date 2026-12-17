@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, expect, it, vi } from 'vitest';
 import { applySelectedRewrite, startWritingAssistance } from '../lib/content/writingAssistance';
+import { applyFix } from '../lib/content/applyFix';
 
 let field: HTMLTextAreaElement;
 let insert: ReturnType<typeof vi.fn>;
@@ -63,5 +64,34 @@ it('refuses to insert after a focus handler redirects focus', () => {
 it('refuses to insert after a focus handler marks the field sensitive', () => {
   field.addEventListener('focus', () => { field.setAttribute('autocomplete', 'current-password'); });
   expect(applySelectedRewrite({ kind: 'textarea', el: field }, field.value, 7, 15, 'rewritten')).toBe(false);
+  expect(insert).not.toHaveBeenCalled();
+});
+
+const correction = {
+  id: 'word', chunkHash: 'chunk', start: 7, end: 15, docStart: 7, docEnd: 15,
+  original: 'selected', replacement: 'rewritten', type: 'grammar' as const, explanation: 'Example.',
+};
+it('leaves the page in charge when it rejects an inline correction', () => {
+  insert.mockImplementation(() => false);
+  expect(applyFix({kind: 'textarea', el: field}, correction)).toBe(false);
+  expect(field.value).toBe('Before selected after');
+});
+it('never overwrites a site-controlled value on an unexpected result', () => {
+  insert.mockImplementation(() => { field.value = 'Updated by the page'; return true; });
+  expect(applyFix({kind: 'textarea', el: field}, correction)).toBe(false);
+  expect(field.value).toBe('Updated by the page');
+});
+it('avoids truncating an inline fix or rewrite at a character limit', () => {
+  field.maxLength = field.value.length;
+  expect(applyFix({kind: 'textarea', el: field}, correction)).toBe(false);
+  expect(applySelectedRewrite({kind: 'textarea', el: field}, field.value, 7, 15, 'rewritten')).toBe(false);
+  expect(insert).not.toHaveBeenCalled();
+  expect(field.value).toBe('Before selected after');
+});
+it('refuses an inline fix after the site redirects focus', () => {
+  const other = document.createElement('textarea');
+  document.body.append(other);
+  field.addEventListener('focus', () => other.focus());
+  expect(applyFix({kind: 'textarea', el: field}, correction)).toBe(false);
   expect(insert).not.toHaveBeenCalled();
 });

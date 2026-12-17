@@ -1,5 +1,5 @@
-import { chromium, expect, test, type CDPSession } from '@playwright/test';
-import path from 'node:path';
+import { launchExtension } from '../helpers/extension';
+import { expect, test, type CDPSession } from '@playwright/test';
 import { DEFAULT_SETTINGS, CURRENT_DATA_CONSENT_VERSION } from '../../lib/settings/schema';
 
 type PopupMeasurements = {
@@ -37,11 +37,8 @@ async function sendToTarget<T>(
 }
 
 test('popup actions stay visible while long settings content scrolls',async({},info)=>{
-  const extensionPath=path.resolve(process.env.INKWELL_EXTENSION_PATH || '.output/chrome-mv3');
-  const context=await chromium.launchPersistentContext(info.outputPath('profile'),{headless:true,...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{channel:'chromium'}),args:[`--disable-extensions-except=${extensionPath}`,`--load-extension=${extensionPath}`]});
-  try{
-    const worker=context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
-    const base=`chrome-extension://${new URL(worker.url()).host}`;
+  const { context, worker, base } = await launchExtension(info);
+  try {
     await worker.evaluate(async settings=>chrome.storage.local.set({settings}),{...DEFAULT_SETTINGS,dataConsentVersion:CURRENT_DATA_CONSENT_VERSION,checkingMode:'ai-assisted',provider:{kind:'ollama',baseUrl:'http://localhost:11434',model:'A configured model with a longer display name'}});
     const page=await context.newPage();
     await page.addInitScript(()=>{
@@ -71,23 +68,8 @@ test('popup actions stay visible while long settings content scrolls',async({},i
 });
 
 test('browser action popup opens at its intended native size', async ({}, info) => {
-  const extensionPath = path.resolve(process.env.INKWELL_EXTENSION_PATH || '.output/chrome-mv3');
-  const context = await chromium.launchPersistentContext(info.outputPath('native-profile'), {
-    headless: true,
-    viewport: null,
-    ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
-      ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH }
-      : { channel: 'chromium' }),
-    args: [
-      `--disable-extensions-except=${extensionPath}`,
-      `--load-extension=${extensionPath}`,
-    ],
-  });
-
+  const { context, worker, base: extensionOrigin } = await launchExtension(info, { viewport: null });
   try {
-    const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
-    const workerUrl = new URL(worker.url());
-    const extensionOrigin = `${workerUrl.protocol}//${workerUrl.host}`;
     await worker.evaluate(
       async (settings) => chrome.storage.local.set({ settings }),
       { ...DEFAULT_SETTINGS, dataConsentVersion: CURRENT_DATA_CONSENT_VERSION },

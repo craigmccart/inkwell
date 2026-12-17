@@ -1,16 +1,9 @@
-import { chromium, expect, test } from '@playwright/test';
-import path from 'node:path';
+import { launchExtension } from '../helpers/extension';
+import { expect, test } from '@playwright/test';
 
 test('My Inkwell branding and popup follow the system theme without reloading', async ({}, info) => {
-  const extensionPath=path.resolve(process.env.INKWELL_EXTENSION_PATH || '.output/chrome-mv3');
-  const executablePath=process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
-  const context=await chromium.launchPersistentContext(info.outputPath('profile'),{
-    headless:true,...(executablePath?{executablePath}:{channel:'chromium'}),viewport:{width:1440,height:960},
-    args:[`--disable-extensions-except=${extensionPath}`,`--load-extension=${extensionPath}`],
-  });
+  const { context, base } = await launchExtension(info);
   try {
-    const worker=context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
-    const base=`chrome-extension://${new URL(worker.url()).host}`;
     const options=await context.newPage();await options.goto(base+'/options.html');
     await options.locator('#data-consent').check();await options.locator('button[type=submit]').click();
     await expect(options.locator('#save-result')).toContainText('Offline');await options.close();

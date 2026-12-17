@@ -35,13 +35,17 @@ const OVERLAY_CSS = `
   width: max-content;
   max-width: min(320px, calc(100vw - 16px));
   min-width: min(220px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
   background: #fdfdfc;
   color: #25262b;
   border: 1px solid #d6d6da;
   border-radius: 12px;
   box-shadow: 0 3px 10px rgba(35, 39, 58, 0.10), 0 10px 28px rgba(35, 39, 58, 0.10);
   font-family: -apple-system, 'Segoe UI', system-ui, sans-serif;
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 1.45;
   padding: 12px 14px;
 }
@@ -62,7 +66,9 @@ const OVERLAY_CSS = `
   border-radius: 50%;
 }
 .ink-card-change {
-  margin-bottom: 4px;
+  margin-bottom: 12px;
+  font-size: 16px;
+  white-space: pre-wrap;
 }
 .ink-card-original {
   text-decoration: line-through;
@@ -84,15 +90,16 @@ const OVERLAY_CSS = `
   margin-bottom: 10px;
 }
 .ink-card-buttons {
-  display: flex;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 6px;
 }
 .ink-card-btn {
   font: inherit;
   font-size: 13px;
   font-weight: 600;
   border-radius: 8px;
-  padding: 5px 14px;
+  padding: 7px 10px;
   cursor: pointer;
   border: 1px solid transparent;
 }
@@ -115,6 +122,11 @@ const OVERLAY_CSS = `
 .ink-card-btn-dismiss:hover {
   background: #ececea;
 }
+.ink-card-btn-add-dictionary, .ink-card-btn-ignore-all {
+  border-color: transparent;
+  color: #0c504e;
+  padding: 4px;
+}
 .ink-mirror {
   position: fixed;
   top: 0;
@@ -128,6 +140,7 @@ const OVERLAY_CSS = `
   z-index: 1;
   position: fixed;
   box-sizing: border-box;
+  width: max-content;
   max-width: min(280px, calc(100vw - 16px));
   padding: 5px 9px;
   background: #fdfdfc;
@@ -157,6 +170,10 @@ const OVERLAY_CSS = `
 }
 .ink-status-review:focus-visible { outline: 3px solid #0c6769; outline-offset: 2px; }
 .ink-status[hidden] { display: none; }
+.ink-status[data-no-space] {
+  clip-path: inset(50%);
+  pointer-events: none;
+}
 .ink-status:is([data-state='checking'],[data-state='checked']) {
   box-shadow: none;
   background: transparent;

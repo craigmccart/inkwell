@@ -11,10 +11,9 @@ import { LruCache } from './cache';
 import { fnvHash } from './hash';
 import {
   filterContextualIssues,
-  findLocalSpellingIssues,
   mergeLocalSpellingIssues,
 } from './localSpelling';
-import { findLocalRuleIssues } from './localRules';
+import { findOfflineIssues } from './offline';
 import { buildMessages } from './prompt';
 import { ISSUE_JSON_SCHEMA, parseIssuesDetailed } from './schema';
 
@@ -183,8 +182,7 @@ export class CheckService {
 
     // Preview is independent of the inference queue, including a cold model.
     if (options.preview && !options.assistance && !options.offlineOnly) {
-      const issues = mergeLocalSpellingIssues(findLocalSpellingIssues(text, options.preview),
-        findLocalRuleIssues(text, options.preview));
+      const issues = findOfflineIssues(text, options.preview);
       respond({ t: 'result', requestId, chunkHash, issues, coverage: 'offline', provisional: true });
     }
     this.queue.push({ client, requestId, chunkHash, text, respond, controller: new AbortController(), ...options });
@@ -346,9 +344,7 @@ export class CheckService {
         if (!item.controller.signal.aborted) item.respond(response);
         return;
       }
-      const localIssues = mergeLocalSpellingIssues(
-        findLocalSpellingIssues(item.text, settings), findLocalRuleIssues(item.text, settings),
-      );
+      const localIssues = findOfflineIssues(item.text, settings);
       if (settings.checkingMode === 'offline' || item.offlineOnly) {
         if (!item.controller.signal.aborted) item.respond({ t: 'result', requestId: item.requestId,
           chunkHash: item.chunkHash, issues: localIssues, coverage: 'offline', model: 'Offline dictionary and rules' });

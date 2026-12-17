@@ -1,14 +1,8 @@
-import { chromium, expect, test, type TestInfo } from '@playwright/test';
-import path from 'node:path';
+import { launchExtension } from '../helpers/extension';
+import { expect, test, type TestInfo } from '@playwright/test';
 
 async function start(info: TestInfo) {
-  const extensionPath=path.resolve(process.env.INKWELL_EXTENSION_PATH || '.output/chrome-mv3');
-  const context=await chromium.launchPersistentContext(info.outputPath('profile'),{
-    headless:true,...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{channel:'chromium'}),
-    viewport:{width:1440,height:960},args:[`--disable-extensions-except=${extensionPath}`,`--load-extension=${extensionPath}`],
-  });
-  const worker=context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
-  const base=`chrome-extension://${new URL(worker.url()).host}`;
+  const { context, base } = await launchExtension(info);
   const page=await context.newPage();await page.goto(base+'/options.html');
   await page.locator('#data-consent').check();await page.locator('button[type=submit]').click();
   await expect(page.locator('#save-result')).toContainText('Offline');

@@ -1,4 +1,5 @@
-import { chromium, expect, test, type BrowserContext, type Worker } from '@playwright/test';
+import { extensionPath, launchExtension } from '../helpers/extension';
+import { expect, test, type BrowserContext, type Worker } from '@playwright/test';
 import { cp, readdir, readFile, rename } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import path from 'node:path';
@@ -8,13 +9,8 @@ import { buildDocx } from '../../lib/export/docx';
 let context: BrowserContext, worker: Worker, base: string, extension: string;
 test.beforeEach(async ({}, info) => {
   extension = info.outputPath('extension');
-  await cp(path.resolve(process.env.INKWELL_EXTENSION_PATH || '.output/chrome-mv3'), extension, { recursive: true });
-  context = await chromium.launchPersistentContext(info.outputPath('profile'), {
-    headless: true, ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH } : { channel: 'chromium' }),
-    viewport: { width: 1440, height: 960 }, args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
-  });
-  worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
-  base = `chrome-extension://${new URL(worker.url()).host}`;
+  await cp(extensionPath, extension, { recursive: true });
+  ({ context, worker, base } = await launchExtension(info, { directory: extension }));
   await worker.evaluate(async settings => chrome.storage.local.set({ settings }), { ...DEFAULT_SETTINGS, dataConsentVersion: CURRENT_DATA_CONSENT_VERSION });
 });
 test.afterEach(async () => context?.close());

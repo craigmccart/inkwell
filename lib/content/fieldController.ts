@@ -2,11 +2,11 @@ import { Dismissals } from '../checker/dismissals';
 // Per-field orchestration: debounced checking, chunk diffing, underline
 // rendering, and the apply/dismiss lifecycle.
 import { chunkText, type Chunk } from '../checker/chunker';
-import { fnvHash } from '../checker/hash';
 import type { FrameCheckState, IssueDto, PortResponse } from '../messaging/protocol';
 import type { Settings } from '../settings/schema';
 import { applyFix } from './applyFix';
 import { resolveEditable } from './editablePolicy';
+import { requestId as createRequestId } from './requestId';
 import { getOverlayHost } from './overlay/host';
 import { measureTextControl } from './overlay/mirror';
 import { SuggestionCard } from './overlay/card';
@@ -27,15 +27,17 @@ export interface FieldEnv {
 const DEBOUNCE_MS = 480;
 const LARGE_DOC_CHARS = 20_000;
 const LARGE_DOC_WINDOW = 2_500;
-const MAX_HASH_ENTRIES = 200;
 const SCROLLING_OVERFLOWS = new Set(['auto', 'scroll', 'hidden', 'overlay', 'clip']);
 
 export class FieldController {
-  private issuesByHash = new Map<string, IssueDto[]>();
+  // Key in-flight and completed results by the exact active text. A short
+  // hash alone cannot distinguish collisions. Drop old text on edit or blur.
+  private issuesByText = new Map<string, IssueDto[]>();
+  private previews = new Map<string, IssueDto[]>();
   private dismissed = new Dismissals();
   private ignoredWords = new Set<string>();
   private chunks: Chunk[] = [];
-  private pending = new Map<string, string>(); // requestId -> chunkHash
+  private pending = new Map<string, string>(); // requestId -> active chunk text
   private currentIssues: DocIssue[] = [];
   private visibleSpecs: SegmentSpec[] = [];
   private textIndexCache: TextIndex | null = null;
@@ -69,6 +71,7 @@ export class FieldController {
       onPress: (id, anchor) => this.showCard(id, anchor),
     });
     this.card = new SuggestionCard(host, {
+      field: this.target.el,
       onApply: (issue) => this.apply(issue),
       onDismiss: (issue) => this.dismiss(issue),
       onAddToDictionary: this.env.addToDictionary
@@ -95,7 +98,7 @@ export class FieldController {
     this.hasCompletedCheck = false;
     this.droppedCount = 0;
     this.incompleteHint = null;
-    for (const hash of this.incomplete) this.issuesByHash.delete(hash);
+    for (const text of this.incomplete) this.issuesByText.delete(text);
     this.incomplete.clear();
     this.rechunk();
     this.scheduleRender();
@@ -106,6 +109,7 @@ export class FieldController {
   private onCompositionStart = (event: Event): void => {
     if (!event.isTrusted) return;
     this.composing = true;
+    clearTimeout(this.debounceTimer);
     this.underlines.clear();
     this.card.hide();
     this.status.clear();
@@ -122,11 +126,46 @@ export class FieldController {
     this.scheduleRender();
   };
 
+  private onFieldClick = (event: MouseEvent): void => {
+    if (!event.isTrusted || event.defaultPrevented || event.button !== 0 || event.detail !== 1 ||
+        event.shiftKey || event.ctrlKey || event.metaKey || event.altKey || this.composing) return;
+    // Leave drag selection, links and native caret placement to the editor.
+    if (event.target instanceof Element && event.target.closest('a,button,[contenteditable=false]')) return;
+    const selected = this.target.kind === 'contenteditable'
+      ? !this.target.el.ownerDocument.getSelection()?.isCollapsed
+      : this.target.el.selectionStart !== this.target.el.selectionEnd;
+    if (selected) return;
+    for (const spec of this.visibleSpecs) {
+      const rect = spec.rects.find(r =>
+        event.clientX >= r.left && event.clientX <= r.left + r.width &&
+        event.clientY >= r.top && event.clientY <= r.top + r.height);
+      if (rect) {
+        this.showCard(spec.issueId, rect);
+        return;
+      }
+    }
+  };
+
+  private onFieldKeyDown = (event: KeyboardEvent): void => {
+    if (!event.isTrusted || event.defaultPrevented || event.repeat || event.isComposing || this.composing ||
+        event.code !== 'KeyG' || !event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey) return;
+    const caret = this.caretOffset();
+    const atCaret = this.currentIssues.find(issue => issue.docStart <= caret && caret <= issue.docEnd);
+    const spec = this.visibleSpecs.find(item => item.issueId === atCaret?.id) ?? this.visibleSpecs[0];
+    const anchor = spec?.rects[0];
+    if (!spec || !anchor) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.showCard(spec.issueId, anchor, this.target.el);
+  };
+
   activate(): void {
     if (this.active) return;
     this.active = true;
-    const el = this.target.el;
+    const el: HTMLElement = this.target.el;
     el.addEventListener('input', this.onInput);
+    el.addEventListener('click', this.onFieldClick);
+    el.addEventListener('keydown', this.onFieldKeyDown);
     el.addEventListener('compositionstart', this.onCompositionStart);
     el.addEventListener('compositionend', this.onCompositionEnd);
     // Capture phase catches every scrolling ancestor, including internal scroll.
@@ -139,16 +178,18 @@ export class FieldController {
       this.scheduleRender();
     });
     this.intersectionObserver.observe(el);
-    this.rechunk();
-    this.scheduleRender();
+    // Focus alone is not an edit. Do not read, index or mirror a prefilled
+    // field until the writer has actually changed it.
     this.env.reportStatus?.({ phase: 'idle', count: 0 });
   }
 
   deactivate(): void {
     if (!this.active) return;
     this.active = false;
-    const el = this.target.el;
+    const el: HTMLElement = this.target.el;
     el.removeEventListener('input', this.onInput);
+    el.removeEventListener('click', this.onFieldClick);
+    el.removeEventListener('keydown', this.onFieldKeyDown);
     el.removeEventListener('compositionstart', this.onCompositionStart);
     el.removeEventListener('compositionend', this.onCompositionEnd);
     document.removeEventListener('scroll', this.onScrollOrResize, true);
@@ -163,7 +204,6 @@ export class FieldController {
       this.rafId = null;
     }
     if (this.pending.size > 0) {
-      for (const hash of this.pending.values()) this.issuesByHash.delete(hash);
       this.env.port.cancel([...this.pending.keys()]);
       this.pending.clear();
     }
@@ -171,6 +211,16 @@ export class FieldController {
     this.card.hide();
     this.status.clear();
     this.userEdited = false;
+    this.issuesByText.clear();
+    this.previews.clear();
+    this.chunks = [];
+    this.dismissed.releaseText();
+    this.currentIssues = [];
+    this.visibleSpecs = [];
+    this.textIndexCache = null;
+    this.incomplete.clear();
+    this.hasCompletedCheck = false;
+    this.composing = false;
     this.report(0);
     this.env.reportStatus?.({ phase: 'idle', count: 0 });
   }
@@ -178,11 +228,11 @@ export class FieldController {
   settingsChanged(): void {
     clearTimeout(this.debounceTimer);
     if (this.pending.size > 0) {
-      for (const hash of this.pending.values()) this.issuesByHash.delete(hash);
       this.env.port.cancel([...this.pending.keys()]);
       this.pending.clear();
     }
-    this.issuesByHash.clear();
+    this.issuesByText.clear();
+    this.previews.clear();
     this.incomplete.clear();
     this.dismissed.clear();
     this.ignoredWords.clear();
@@ -193,9 +243,9 @@ export class FieldController {
     this.card.hide();
     this.underlines.clear();
     this.status.clear();
-    this.rechunk();
     this.report(0);
     if (this.active && this.userEdited) {
+      this.rechunk();
       this.env.reportStatus?.({ phase: 'checking', count: 0 });
       this.scheduleRender();
       this.scheduleCheck();
@@ -218,29 +268,18 @@ export class FieldController {
     this.dismissed.update(text);
     this.lastTextLength = text.length;
     this.chunks = chunkText(text, settings.dialect);
-    const current = new Set(this.chunks.map((c) => c.hash));
-
-    // Bound the per-field result map; stale-but-bounded entries are kept so
-    // undo restores underlines instantly.
-    if (this.issuesByHash.size > MAX_HASH_ENTRIES) {
-      for (const key of [...this.issuesByHash.keys()]) {
-        if (this.issuesByHash.size <= MAX_HASH_ENTRIES) break;
-        if (!current.has(key)) this.issuesByHash.delete(key);
-      }
+    const current = new Set(this.chunks.map(c => c.text));
+    for (const cache of [this.issuesByText, this.previews]) {
+      for (const text of cache.keys()) if (!current.has(text)) cache.delete(text);
     }
-
-    // Cancel in-flight checks whose chunk no longer exists.
     const stale: string[] = [];
-    for (const [requestId, hash] of this.pending) {
-      if (!current.has(hash)) stale.push(requestId);
-    }
-    if (stale.length > 0) {
-      for (const id of stale) {
-        this.issuesByHash.delete(this.pending.get(id)!);
-        this.pending.delete(id);
+    for (const [requestId, text] of this.pending) {
+      if (!current.has(text)) {
+        stale.push(requestId);
+        this.pending.delete(requestId);
       }
-      this.env.port.cancel(stale);
     }
+    if (stale.length) this.env.port.cancel(stale);
   }
 
   private scheduleCheck(): void {
@@ -258,7 +297,7 @@ export class FieldController {
   }
 
   private requestChecks(): void {
-    if (!this.active || resolveEditable(this.target.el)?.el !== this.target.el) return;
+    if (!this.active || this.composing || !this.userEdited || resolveEditable(this.target.el)?.el !== this.target.el) return;
     let eligible = this.chunks;
     if (this.lastTextLength > LARGE_DOC_CHARS) {
       const caret = this.caretOffset();
@@ -268,13 +307,13 @@ export class FieldController {
           c.docOffset + c.text.length >= caret - LARGE_DOC_WINDOW,
       );
     }
-    const pendingHashes = new Set(this.pending.values());
+    const pendingTexts = new Set(this.pending.values());
     let sent = false;
     for (const chunk of eligible) {
-      if (this.issuesByHash.has(chunk.hash) || pendingHashes.has(chunk.hash)) continue;
-      const requestId = crypto.randomUUID();
-      this.pending.set(requestId, chunk.hash);
-      pendingHashes.add(chunk.hash);
+      if (this.issuesByText.has(chunk.text) || pendingTexts.has(chunk.text)) continue;
+      const requestId = createRequestId();
+      this.pending.set(requestId, chunk.text);
+      pendingTexts.add(chunk.text);
       this.env.port.check(requestId, chunk.hash, chunk.text, (resp) =>
         this.onCheckResponse(requestId, resp),
       );
@@ -290,9 +329,14 @@ export class FieldController {
   }
 
   private onCheckResponse(requestId: string, resp: PortResponse): void {
-    if (resp.t === 'assistance' || !this.pending.has(requestId)) return;
+    const text = this.pending.get(requestId);
+    if (resp.t === 'assistance' || !text) return;
+    if (resolveEditable(this.target.el)?.el !== this.target.el) {
+      this.deactivate();
+      return;
+    }
     if (resp.t === 'result' && resp.provisional) {
-      this.issuesByHash.set(resp.chunkHash, resp.issues);
+      this.previews.set(text, resp.issues);
       this.scheduleRender();
       return;
     }
@@ -313,7 +357,7 @@ export class FieldController {
       this.env.reportStatus?.({ phase: 'error', count: 0, code: resp.code, hint: resp.hint });
       return;
     }
-    if (resp.dropped || resp.incomplete) this.incomplete.add(resp.chunkHash);
+    if (resp.dropped || resp.incomplete) this.incomplete.add(text);
     this.coverage = resp.coverage;
     this.droppedCount += Math.max(0, Math.trunc(resp.dropped ?? 0));
     if (resp.incomplete) this.incompleteHint ??= resp.incomplete.hint;
@@ -323,9 +367,10 @@ export class FieldController {
           'so none could be shown. Try a stronger model.',
       );
     }
-    this.issuesByHash.set(resp.chunkHash, resp.issues);
+    this.previews.delete(text);
+    this.issuesByText.set(text, resp.issues);
     if (this.pending.size === 0) this.hasCompletedCheck = true;
-    if (this.active && this.chunks.some((c) => c.hash === resp.chunkHash)) {
+    if (this.active && this.chunks.some((c) => c.text === text)) {
       this.scheduleRender();
     }
   }
@@ -339,8 +384,7 @@ export class FieldController {
   }
 
   private render(): void {
-    this.status.reposition(this.statusAnchor());
-    if (!this.active || this.composing || !this.visible) {
+    if (!this.active || !this.userEdited || this.composing || !this.visible) {
       this.underlines.clear();
       this.visibleSpecs = [];
       this.card.hide();
@@ -349,7 +393,7 @@ export class FieldController {
 
     const docIssues: DocIssue[] = [];
     for (const chunk of this.chunks) {
-      const issues = this.issuesByHash.get(chunk.hash);
+      const issues = this.issuesByText.get(chunk.text) ?? this.previews.get(chunk.text);
       if (!issues) continue;
       for (const issue of issues) {
         if (
@@ -424,7 +468,11 @@ export class FieldController {
     }
     const visibleCount = new Set(visibleSpecs.map((spec) => spec.issueId)).size;
     this.report(visibleCount);
-    if (visibleCount && this.pending.size > 0) this.status.announce({ state: 'checked', issueCount: visibleCount, coverage: 'offline' }, this.statusAnchor());
+    if (visibleCount && this.pending.size > 0) {
+      this.status.announce({ state: 'checking', issueCount: visibleCount }, this.statusAnchor());
+    } else if (!this.hasCompletedCheck || this.pending.size > 0) {
+      this.status.reposition(this.statusAnchor());
+    }
     if (this.hasCompletedCheck && this.pending.size === 0) {
       if (this.incompleteHint) {
         this.status.announce(
@@ -452,8 +500,13 @@ export class FieldController {
           hint: `${this.droppedCount} model suggestion${this.droppedCount === 1 ? '' : 's'} could not be located safely.`,
         });
       } else {
-        this.status.announce({ state: 'checked', issueCount: visibleCount, coverage: this.coverage }, this.statusAnchor());
-        this.env.reportStatus?.({ phase: 'checked', count: visibleCount, hint: this.coverage === 'offline' ? 'Offline dictionary and rules checked. Contextual AI checking was not used.' : undefined });
+        const offscreen = docIssues.length - visibleCount;
+        const nearCaret = this.lastTextLength > LARGE_DOC_CHARS;
+        this.status.announce({ state: 'checked', issueCount: visibleCount, offscreen, nearCaret, coverage: this.coverage }, this.statusAnchor());
+        const hint = nearCaret ? 'Long field. Inkwell checked the area around the cursor.'
+          : offscreen > 0 ? 'Scroll in the field to review more suggestions.'
+          : this.coverage === 'offline' ? 'Offline dictionary and rules checked. Contextual AI checking was not used.' : undefined;
+        this.env.reportStatus?.({ phase: 'checked', count: visibleCount, hint });
       }
     }
   }
@@ -481,31 +534,33 @@ export class FieldController {
     return clip;
   }
 
-  private showCard(issueId: string, anchor: Rect): void {
+  private showCard(issueId: string, anchor: Rect, returnFocus?: HTMLElement): void {
+    if (resolveEditable(this.target.el)?.el !== this.target.el) return;
     const issue = this.currentIssues.find((i) => i.id === issueId);
-    if (issue) this.card.show(issue, anchor);
+    if (issue) this.card.show(issue, anchor, returnFocus);
   }
 
   private apply(issue: DocIssue): void {
-    const ok = applyFix(this.target, issue);
-    if (!ok) {
-      // Stale offsets — drop the underline rather than risk corrupting text.
-      const list = this.issuesByHash.get(issue.chunkHash);
-      if (list) {
-        this.issuesByHash.set(
-          issue.chunkHash,
-          list.filter((candidate) => !this.isSourceIssue(candidate, issue)),
-        );
+    const chunk = this.chunks.find(c => c.docOffset === issue.docStart - issue.start);
+    const list = chunk && (this.issuesByText.get(chunk.text) ?? this.previews.get(chunk.text));
+    const unchanged = chunk && resolveEditable(this.target.el)?.el === this.target.el &&
+      this.getText().slice(chunk.docOffset, chunk.docOffset + chunk.text.length) === chunk.text;
+    if (!unchanged || !applyFix(this.target, issue)) {
+      if (list && chunk) {
+        const cache = this.issuesByText.has(chunk.text) ? this.issuesByText : this.previews;
+        cache.set(chunk.text, list.filter(candidate => !this.isSourceIssue(candidate, issue)));
       }
+      this.hasCompletedCheck = false;
+      const hint = 'This edit could not be applied. Check the text and the field’s character limit.';
+      this.status.announce({ state: 'error', message: hint }, this.statusAnchor());
+      this.env.reportStatus?.({ phase: 'error', count: 0, hint });
       this.scheduleRender();
       return;
     }
     this.userEdited = true;
     this.handleTextChange();
-    // The input event from applyFix already re-chunked. Warm the field cache
-    // for the post-fix chunk so the paragraph's other underlines survive
-    // without another round trip to the model.
-    const list = this.issuesByHash.get(issue.chunkHash);
+    // Keep the remaining underlines visible while the changed sentence is
+    // checked again. A shifted result never counts as a completed review.
     const newChunkText = this.postFixChunkText(issue);
     if (list && newChunkText !== null) {
       const delta = issue.replacement.length - (issue.end - issue.start);
@@ -519,7 +574,7 @@ export class FieldController {
         }
         // overlapping the applied span — drop
       }
-      if (!this.incomplete.has(issue.chunkHash)) this.issuesByHash.set(fnvHash(newChunkText), shifted);
+      this.previews.set(newChunkText, shifted);
     }
     this.scheduleRender();
   }

@@ -171,6 +171,7 @@ function ignoreSpellingWord(word: string): void {
   activeSuggestions = activeSuggestions.filter(
     (suggestion) => suggestion.type !== 'spelling' || spellingWordKey(suggestion.original) !== key,
   );
+  finishReviewAction(activeSuggestions);
   renderSuggestions();
 }
 
@@ -700,13 +701,20 @@ function renderSuggestions() {
         ? 'Writing looks clear. Inkwell will keep monitoring as you type.'
         : `No ${activeFilter} suggestions in this document.`;
     }
-    const fresh = document.getElementById('writing-pulse')?.dataset.state === 'clear';
-    if(emptyCopy && fresh && lastCoverage==='offline')emptyCopy.textContent='No issues found by offline spelling and grammar rules. AI review is optional.';
-    if (emptyEl) emptyEl.style.display = !fresh || incompleteHint || workspaceContinuation ? 'none' : 'flex';
+    const state = document.getElementById('writing-pulse')?.dataset.state;
+    if (emptyCopy && state === 'clear' && lastCoverage === 'offline') {
+      emptyCopy.textContent = 'No issues found by offline spelling and grammar rules. AI review is optional.';
+    }
+    if (emptyEl) emptyEl.style.display = (state === 'clear' || state === 'review') && !incompleteHint && !workspaceContinuation ? 'flex' : 'none';
     return;
   }
   if (emptyEl) emptyEl.style.display = 'none';
 
+  // Keep status messages and retry controls outside the list of edits.
+  const items = document.createElement('div');
+  items.className = 'suggestion-items';
+  items.setAttribute('role', 'list');
+  list.appendChild(items);
   filtered.forEach((issue) => {
     const card = document.createElement('div');
     card.className = `suggestion-card ${issue.type}${issue.id===selectedSuggestionId?' highlighted':''}`;
@@ -718,8 +726,8 @@ function renderSuggestions() {
       <div class="suggestion-original"><del>${esc(issue.original)}</del> <span aria-hidden="true">→</span> <ins>${esc(issue.replacement)}</ins></div>
       <div class="suggestion-type">${esc(issue.type)}</div>
       <div class="suggestion-actions">
-        <button type="button" class="btn-accept-suggestion">Accept</button>
-        <button type="button" class="btn-dismiss-suggestion">Dismiss</button>
+        <button type="button" class="btn-accept-suggestion" aria-label="Accept change from ${esc(issue.original)} to ${esc(issue.replacement)}">Accept</button>
+        <button type="button" class="btn-dismiss-suggestion" aria-label="Dismiss suggestion for ${esc(issue.original)}">Dismiss</button>
         ${issue.type === 'spelling' && /^[\p{L}]+(?:['’\-][\p{L}]+)*$/u.test(issue.original) && issue.original.length<=80 ? `
           <button type="button" class="btn-add-dictionary" title="Add to dictionary" aria-label="Add to dictionary">Add to dictionary</button>
           <button type="button" class="btn-ignore-all">Ignore all</button>
@@ -734,7 +742,7 @@ function renderSuggestions() {
       void addSpellingToDictionary(issue, event.currentTarget as HTMLButtonElement);
     });
     card.querySelector('.btn-ignore-all')?.addEventListener('click', () => ignoreSpellingWord(issue.original));
-    list.appendChild(card);
+    items.appendChild(card);
   });
 
   renderUnderlines(activeSuggestions);
@@ -841,6 +849,12 @@ function updateWritingPulse() {
     pulse.dataset.state = 'review';
   }
 
+  // Announce the settled count once. Replacing the live list used to read
+  // every suggestion aloud on each render, even when scrolling or filtering.
+  const announcement = document.getElementById('review-announcement');
+  if (announcement && !isChecking && !checkPending && announcement.textContent !== pulse.textContent) {
+    announcement.textContent = hasText ? pulse.textContent : '';
+  }
   updateCheckProvenance();
 
   document.querySelectorAll<HTMLButtonElement>('.sugg-tab').forEach((tab) => {
@@ -896,7 +910,15 @@ function updateEditActions() {
 }
 
 function acceptSuggestion(issue: Suggestion) {
-  if(richEditor){if(richEditor.apply([issue])){activeSuggestions=activeSuggestions.filter(s=>s.id!==issue.id);renderSuggestions();}return;}
+  if (richEditor) {
+    // The editor's update callback invalidates the previous review immediately.
+    const remaining = activeSuggestions.filter(s => s.id !== issue.id);
+    if (richEditor.apply([issue])) {
+      finishReviewAction(remaining);
+      renderSuggestions();
+    }
+    return;
+  }
   const textarea = document.getElementById('editor-textarea') as HTMLTextAreaElement;
   if (!textarea) return;
   // Snapshot before the edit so Undo can put it back even when the browser's
@@ -907,6 +929,7 @@ function acceptSuggestion(issue: Suggestion) {
   activeSuggestions = activeSuggestions
     .filter((s) => s.id !== issue.id)
     .map((s) => s.start >= issue.end ? { ...s, start: s.start + offset, end: s.end + offset } : s);
+  selectFilter(activeSuggestions.some(s => s.type === activeFilter) ? activeFilter : 'all');
   renderSuggestions();
   handleTextareaInput();
   if (autoSaveTimeout) { clearTimeout(autoSaveTimeout); autoSaveTimeout = null; }
@@ -943,6 +966,7 @@ function fixAllSuggestions() {
 function dismissSuggestion(id: string) {
   const issue = activeSuggestions.find(item => item.id === id);
   if (issue) dismissed.add(issue);
+  finishReviewAction(activeSuggestions.filter(s => s.id !== id));
   renderSuggestions();
 }
 
@@ -1128,6 +1152,7 @@ export async function selectDocument(id: string) {
       updateScorePill(doc.content);
       // A new document carries no verdict, and no undo history from the last.
       activeSuggestions = [];
+      selectFilter('all');
       undoStack = [];
       checkedHash = null;
       droppedCount = 0;
@@ -1512,16 +1537,31 @@ function initBlotty() {
 }
 
 // ── Suggestion tabs ──────────────────────────────────────────────
+function selectFilter(filter: string): void {
+  activeFilter = filter;
+  document.querySelectorAll<HTMLButtonElement>('.sugg-tab').forEach(tab => {
+    const selected = tab.dataset.filter === filter;
+    tab.tabIndex = selected ? 0 : -1;
+    tab.classList.toggle('active', selected);
+    tab.setAttribute('aria-selected', String(selected));
+  });
+}
+
+function finishReviewAction(remaining: Suggestion[]): void {
+  // The chosen action is about to disappear. Give keyboard users a stable
+  // place to continue even when a fresh check replaces the cards again.
+  const filter = remaining.some(s => s.type === activeFilter) ? activeFilter : 'all';
+  selectFilter(filter);
+  const active = document.activeElement;
+  if (active !== document.body && !active?.closest('#suggestions-list')) return;
+  const tab = document.querySelector<HTMLButtonElement>('[data-review="suggestions"]');
+  if (tab?.getClientRects().length) tab.focus({preventScroll: true});
+}
+
 function initSuggestionTabs() {
-  document.querySelectorAll('.sugg-tab').forEach((tab) => {
+  document.querySelectorAll<HTMLButtonElement>('.sugg-tab').forEach((tab) => {
     tab.addEventListener('click', () => {
-      document.querySelectorAll('.sugg-tab').forEach((t) => {
-        t.classList.remove('active');
-        t.setAttribute('aria-selected', 'false');
-      });
-      tab.classList.add('active');
-      tab.setAttribute('aria-selected', 'true');
-      activeFilter = (tab as HTMLElement).dataset.filter || 'all';
+      selectFilter(tab.dataset.filter || 'all');
       renderSuggestions();
     });
   });
@@ -2005,13 +2045,19 @@ function initRichEditor(): void {
   document.addEventListener('keydown',event=>{if(event.key==='Escape' && document.getElementById('editor-container')?.classList.contains('review-open'))document.getElementById('btn-close-review')?.click();});
   on('btn-review-toggle',()=>{const layout=document.getElementById('editor-container')!;const visible=layout.classList.toggle('review-open');document.getElementById('btn-review-toggle')?.setAttribute('aria-expanded',String(visible));if(visible && matchMedia('(max-width:1100px)').matches)document.getElementById('btn-close-review')?.focus();});
   document.querySelectorAll<HTMLElement>('[role=tablist]').forEach(list=>list.addEventListener('keydown',event=>{
-    const tabs=Array.from(list.querySelectorAll<HTMLButtonElement>('[role=tab]'));const index=tabs.indexOf(document.activeElement as HTMLButtonElement);if(index<0)return;
+    const tabs = Array.from(list.querySelectorAll<HTMLButtonElement>('[role=tab]'))
+      .filter(tab => !tab.disabled && !tab.hidden && tab.getClientRects().length > 0);
+    const index = tabs.indexOf(document.activeElement as HTMLButtonElement);
+    if (index < 0) return;
     const next=event.key==='ArrowRight'?(index+1)%tabs.length:event.key==='ArrowLeft'?(index+tabs.length-1)%tabs.length:event.key==='Home'?0:event.key==='End'?tabs.length-1:-1;
     if(next>=0){event.preventDefault();tabs[next]!.focus();tabs[next]!.click();}
   }));
   document.querySelectorAll<HTMLButtonElement>('[data-review]').forEach(button=>button.addEventListener('click',()=>{
     document.getElementById('suggestions-panel')!.dataset.reviewTab=button.dataset.review;
-    document.querySelectorAll('[data-review]').forEach(tab=>tab.setAttribute('aria-selected',String(tab===button)));
+    document.querySelectorAll<HTMLButtonElement>('[data-review]').forEach(tab => {
+      tab.tabIndex = tab === button ? 0 : -1;
+      tab.setAttribute('aria-selected', String(tab === button));
+    });
     document.getElementById('goals-panel')!.hidden=button.dataset.review!=='goals';document.getElementById('tone-panel')!.hidden=button.dataset.review!=='tone';
   }));
   for(const key of ['audience','purpose','formality'] as const)document.getElementById('goal-'+key)?.addEventListener('change',e=>{documentGoals={...documentGoals,[key]:(e.target as HTMLSelectElement).value};invalidateAssistance();triggerAutoSave();triggerChecker();});

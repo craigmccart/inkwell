@@ -10,64 +10,53 @@
     <main class="page">
       <header class="masthead">
         <img class="brand-symbol" src="/brand-mark.svg" width="36" height="36" alt="" />
-          <div id="blotty" class="blotty" aria-hidden="true"></div>
         <div>
           <h1 class="wordmark">Inkwell</h1>
-          <p class="strapline">Clearer writing. Your words stay yours.</p>
+          <p class="strapline">Writing preferences</p>
         </div>
       </header>
 
       <form id="settings-form" novalidate aria-busy="true"><fieldset id="settings-controls" disabled>
-        <section class="section checking-settings"><h2 class="section-title">Checking</h2>
-          <label for="checking-mode">Checking mode</label>
-          <select id="checking-mode"><option value="offline">Offline dictionary and rules</option><option value="ai-assisted">AI-assisted checking and rewrites</option></select>
-          <p class="hint">Offline checks stay in this browser and make no model connection. AI is optional. Local AI runs through Ollama on this device.</p>
-          <label for="writing-audience">Audience</label><select id="writing-audience"><option value="general">General</option><option value="knowledgeable">Knowledgeable</option><option value="expert">Expert</option></select>
-          <label for="writing-purpose">Purpose</label><select id="writing-purpose"><option value="inform">Inform</option><option value="persuade">Persuade</option><option value="describe">Describe</option></select>
-        </section>
-        <section
-          id="privacy-consent"
-          class="consent-panel"
-          aria-labelledby="privacy-consent-title"
-          data-state="pending"
-        >
-          <p class="consent-eyebrow">Privacy checkpoint</p>
-          <h2 id="privacy-consent-title" class="consent-title" tabindex="-1">
-            Before Inkwell reads your writing
-          </h2>
-          <p class="consent-lede">
-            You decide when Inkwell can process text and where that text goes.
-          </p>
+        <details id="privacy-consent" class="consent-panel" data-state="pending" open>
+          <summary id="privacy-consent-title" class="consent-title">Before you start</summary>
           <div class="consent-ledger">
             <article>
-              <p class="consent-step">On this device</p>
-              <h3>Page and document text</h3>
-              <p>Form text and other user-generated text are handled locally by the extension first.</p>
+              <h2>Offline by default</h2>
+              <p>Inkwell checks form text and documents in this browser after you type. You choose which changes to accept.</p>
             </article>
             <article>
-              <p class="consent-step">Only when checking</p>
-              <h3>Optional local AI</h3>
-              <p>In this mode, Ollama on your computer checks passages and handles rewrites. Inkwell checks that Ollama cloud features are off first.</p>
+              <h2>Optional local AI</h2>
+              <p>If enabled, passages go to Ollama on your computer for review and rewrites. Inkwell checks that cloud features are off first.</p>
             </article>
           </div>
           <p class="consent-storage">
-            Settings and My Inkwell documents are stored locally in this browser profile.
-            Inkwell has no account, no telemetry and no ads.
+            Documents and settings are stored locally in this browser profile. No account, no telemetry and no ads.
           </p>
           <label class="consent-check" for="data-consent">
-            <input type="checkbox" id="data-consent" />
-            <span>I understand and agree to Inkwell processing my writing in this way.</span>
+            <input type="checkbox" id="data-consent" aria-describedby="consent-state" />
+            <span>I agree to Inkwell checking my writing as described above.</span>
           </label>
-          <p id="consent-state" class="consent-state" role="status"></p>
+          <p id="consent-state" class="consent-state"></p>
+        </details>
+
+        <section class="section checking-settings">
+          <label for="checking-mode">Checking mode</label>
+          <select id="checking-mode" aria-describedby="checking-hint">
+            <option value="offline">Offline dictionary and rules</option>
+            <option value="ai-assisted">AI-assisted checking and rewrites</option>
+          </select>
+          <p id="checking-hint" class="hint"></p>
         </section>
 
-        <section class="section">
+        <section class="section" id="ai-section" hidden>
           <details id="ai-setup"><summary class="section-title">Optional AI setup</summary>
           <details class="private-instructions">
             <summary>Run a private Ollama session on Windows</summary>
             <p>Install Ollama and download a model first. Open a new PowerShell window and run these lines together. Keep the window open while writing.</p>
             <pre id="private-setup"></pre>
+            <button type="button" class="btn-ghost" id="copy-private-setup">Copy commands</button>
             <button type="button" class="btn-ghost" id="private-address">Use private address</button>
+            <p id="private-setup-status" class="hint" role="status" hidden></p>
             <p>Choose Fetch models, select your local model and save. Close the PowerShell window to end the session.</p>
           </details>
           <div class="field">
@@ -94,14 +83,20 @@
             </details>
             <p class="hint" id="models-hint" role="status" hidden></p>
           </div>
+          <div class="field-grid writing-goals">
+          <label for="writing-audience">Audience</label><select id="writing-audience"><option value="general">General</option><option value="knowledgeable">Knowledgeable</option><option value="expert">Expert</option></select>
+          <label for="writing-purpose">Purpose</label><select id="writing-purpose"><option value="inform">Inform</option><option value="persuade">Persuade</option><option value="describe">Describe</option></select>
+          </div>
           </details>
         </section>
 
+        <details id="preferences" class="preferences">
+          <summary>Language, dictionary and site settings</summary>
         <section class="section">
           <h2 class="section-title">Language &amp; tone</h2>
           <div class="field">
-            <span class="label">Dialect</span>
-            <div class="radio-row">
+            <span class="label" id="dialect-title">Dialect</span>
+            <div class="radio-row" role="radiogroup" aria-labelledby="dialect-title">
               <label class="radio"><input type="radio" name="dialect" value="en-GB" /> UK English</label>
               <label class="radio"><input type="radio" name="dialect" value="en-US" /> US English</label>
               <label class="radio"><input type="radio" name="dialect" value="en-CA" /> Canadian English</label>
@@ -121,19 +116,20 @@
             <div class="field">
               <label for="strictness">Strictness</label>
               <select id="strictness">
-                <option value="standard">Standard — clear errors only</option>
-                <option value="picky">Picky — style suggestions too</option>
+                <option value="standard">Standard (clear errors only)</option>
+                <option value="picky">Picky (includes style suggestions)</option>
               </select>
             </div>
           </div>
           <div class="field">
-            <span class="label">Check for</span>
-            <div class="check-row">
+            <span class="label" id="checks-title">Check for</span>
+            <div class="check-row" role="group" aria-labelledby="checks-title">
               <label class="check"><input type="checkbox" id="cat-spelling" /> Spelling</label>
               <label class="check"><input type="checkbox" id="cat-grammar" /> Grammar</label>
               <label class="check"><input type="checkbox" id="cat-punctuation" /> Punctuation</label>
               <label class="check"><input type="checkbox" id="cat-style" /> Style</label>
             </div>
+            <p class="hint">Style suggestions need local AI and Picky mode. Offline checks cover spelling, grammar and punctuation.</p>
           </div>
         </section>
 
@@ -176,9 +172,15 @@
           </div>
         </section>
 
+        </details>
+
         <div class="save-row">
-          <button type="submit" id="save-btn" class="btn-primary">Save &amp; test</button>
+          <button type="submit" id="save-btn" class="btn-primary">Save settings</button>
           <p id="save-result" class="save-result" role="status" hidden></p>
+        </div>
+        <div class="next-steps" id="next-steps" hidden>
+          <a href="dashboard.html" id="open-workspace">Open My Inkwell <span aria-hidden="true">→</span></a>
+          <p>Refresh tabs you already had open. Type in a writing field and pause. Click a marked word or press Alt+Shift+G to review it.</p>
         </div>
       </fieldset></form>
     </main>

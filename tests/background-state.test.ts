@@ -99,6 +99,14 @@ describe('background page state', () => {
     vi.clearAllMocks();
   });
 
+  it.each(['chrome://settings/', 'edge://extensions/', 'chrome-extension://inkwell-test/options.html', 'file:///draft.txt'])(
+    'does not expose a site toggle for %s', async url => {
+      const runtime = await setupBackground();
+      vi.mocked(chrome.tabs.query).mockImplementation(async () => [{ id: 7, url } as chrome.tabs.Tab]);
+      expect(await runtime.send({ t: 'getTabState' })).toMatchObject({host: null, siteDisabled: false});
+    },
+  );
+
   it('ignores stale frame reports and distinguishes a failed check from a clean page', async () => {
     const runtime = await setupBackground();
     const sender = { tab: { id: 7 }, frameId: 0 } as chrome.runtime.MessageSender;

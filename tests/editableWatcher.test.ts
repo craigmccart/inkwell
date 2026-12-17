@@ -4,6 +4,7 @@ import { DEFAULT_SETTINGS } from '../lib/settings/schema';
 import { FieldController, type FieldEnv } from '../lib/content/fieldController';
 
 import { startWatcher } from '../lib/content/editableWatcher';
+import { resolveEditable } from '../lib/content/editablePolicy';
 
 type WatcherHandle = {
   stop(): void;
@@ -82,6 +83,39 @@ afterEach(() => {
 });
 
 describe('editable privacy policy', () => {
+  it.each([
+    'cardNumber', 'cc-number', 'Credit card expiry', 'debit_card_no', 'one-time code',
+    'verificationCode', 'Passcode', 'Recovery phrase', 'bankSortCode', 'Security code',
+    'IBAN', 'Authentication code', 'Search mail', 'Search…', 'Find in conversation',
+  ])('excludes plain text controls labelled %s', label => {
+    const field = document.createElement('input');
+    field.placeholder = label;
+    document.body.append(field);
+    expect(resolveEditable(field)).toBeNull();
+  });
+
+  it('reads referenced labels in the field’s own shadow tree', () => {
+    const container = document.createElement('div');
+    document.body.append(container);
+    const root = container.attachShadow({mode: 'open'});
+    root.innerHTML = '<span id="caption">One-time code</span><input aria-labelledby="caption">';
+    const field = root.querySelector('input')!;
+    expect(resolveEditable(field)).toBeNull();
+    root.querySelector('span')!.textContent = 'Message body';
+    expect(resolveEditable(field)?.el).toBe(field);
+    field.setAttribute('aria-readonly', 'true');
+    expect(resolveEditable(field)).toBeNull();
+  });
+
+  it('preserves regular mail and message controls', () => {
+    for (const label of ['Message Body', 'Subject', 'Post a comment', 'Email body', 'Write a reply']) {
+      const field = document.createElement('textarea');
+      field.setAttribute('aria-label', label);
+      document.body.append(field);
+      expect(resolveEditable(field)?.el).toBe(field);
+    }
+  });
+
   it('checks Lexical prose textboxes that disable native browser spellchecking', () => {
     const activate = vi.spyOn(FieldController.prototype, 'activate');
     const editor = document.createElement('div');

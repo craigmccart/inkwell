@@ -31,7 +31,10 @@
     </div>
     <div class="writing">
       <div id="highlights" aria-hidden="true"></div>
-      <textarea aria-label="Try typing your own text" spellcheck="false" autocapitalize="off" autocomplete="off" maxlength="2500" id="sample" placeholder="Type a few sentences…">Hi Sam,
+      <textarea aria-label="Try typing your own text" aria-describedby="sample-help" aria-keyshortcuts="Alt+Shift+G"
+        spellcheck="false" autocapitalize="off" autocomplete="off" maxlength="2500" id="sample"
+        data-inkwell-disable data-gramm="false" data-gramm_editor="false" data-enable-grammarly="false"
+        placeholder="Type a few sentences…">Hi Sam,
 
 Did you recieve the invite? We could of picked a better day for a picnic.
 
@@ -48,7 +51,7 @@ See you on Friday!</textarea>
     </div>
     <noscript>Enable JavaScript to try the offline checker.</noscript>
   </div>
-  <p class="caption">Type here to try UK English checks. This demo uses no AI and saves no drafts.</p>
+  <p id="sample-help" class="caption">Try up to 2,500 characters in UK English. This demo uses no AI and saves no drafts. Click a marked word or press Alt+Shift+G to review it.</p>
 </section>
 <section class="feature">
   <div><p class="eyebrow">My Inkwell</p><h2>Give the draft some room.</h2>

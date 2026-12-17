@@ -12,7 +12,8 @@ import {
 import { siteHostListIncludes } from '../lib/settings/sites';
 
 export default defineContentScript({
-  matches: ['<all_urls>'],
+  // Local files and browser pages are not supported editing surfaces.
+  matches: ['http://*/*', 'https://*/*'],
   allFrames: true,
   matchAboutBlank: true,
   matchOriginAsFallback: true,

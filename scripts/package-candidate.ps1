@@ -35,6 +35,9 @@ try {
     $archives += [pscustomobject]@{browser=$browser;version=$version;archive=$archive;extracted=$extracted;sha256=(Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash;files=$sourceFiles.Count}
   }
   $archives | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $candidate 'archives.json') -Encoding utf8
+  $archives | ForEach-Object {
+    '{0}  {1}' -f $_.sha256.ToLowerInvariant(), [System.IO.Path]::GetFileName($_.archive)
+  } | Set-Content -LiteralPath (Join-Path $candidate 'SHA256SUMS.txt') -Encoding ascii
   $archives | Format-Table browser,version,files,sha256
   Write-Output "Candidate directory: $candidate"
   Write-Output 'These are unpublished candidates. Test each extracted archive and satisfy docs/RELEASE_CHECKLIST.md before publishing a beta.'

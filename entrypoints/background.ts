@@ -390,12 +390,9 @@ export default defineBackground(() => {
       await storageBoundaryReady;
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       const settings = await loadSettings();
-      let host: string | null = null;
-      try {
-        host = tab?.url ? canonicaliseSiteHost(new URL(tab.url).hostname) || null : null;
-      } catch {
-        host = null;
-      }
+      // Use the same web-only rule as content checking. A browser settings
+      // page or our own extension ID is never a site the user can disable.
+      const host = senderTopLevelHost({tab});
       const summary = tab?.id != null
         ? await tabSummary(tab.id)
         : { issueCount: 0, checkPhase: 'idle' as const };

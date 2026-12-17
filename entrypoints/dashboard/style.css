@@ -1874,6 +1874,7 @@ body, .setup-gate { background:var(--ink-bg); }
 .sugg-tab.active { border-color:var(--ink-accent);background:var(--ink-accent-soft);color:var(--ink-accent-strong); }
 .suggestions-list { flex:1;min-height:0;overflow-y:auto;padding:16px;scroll-padding:16px;gap:10px; }
 .suggestions-list > * { flex-shrink:0; }
+.suggestion-items { display: flex; flex-direction: column; gap: inherit; }
 .suggestion-card { margin-bottom:0;padding:16px;border-color:transparent;border-radius:12px;animation:none; }
 .suggestion-card.highlighted { border-color:var(--ink-accent);background:var(--ink-bg-raised);box-shadow:0 0 0 2px var(--ink-accent-soft); }
 .suggestion-heading { display:flex;justify-content:space-between;align-items:center;margin-bottom:8px; }

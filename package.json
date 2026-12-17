@@ -38,13 +38,17 @@
     "zod": "^4.6.6"
   },
   "devDependencies": {
+    "@lexical/history": "0.54.0",
+    "@lexical/rich-text": "0.54.0",
     "@playwright/test": "1.61.1",
     "@types/chrome": "^0.0.280",
+    "axe-core": "4.14.1",
+    "esbuild": "^0.28.1",
     "happy-dom": "^21.0.4",
+    "lexical": "0.54.0",
     "typescript": "~5.8.3",
     "vitest": "5.1.2",
-    "wxt": "0.21.2",
-    "esbuild": "^0.28.1"
+    "wxt": "0.21.2"
   },
   "overrides": {
     "esbuild": "^0.28.1",

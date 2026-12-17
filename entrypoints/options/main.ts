@@ -1,7 +1,6 @@
 import '../../brand-theme.css';
 import './style.css';
 import { bindModelPicker } from '../../lib/ui/modelPicker';
-import { blottySvg } from '../../lib/ui/blotty';
 import { sendTyped } from '../../lib/messaging/typed';
 import {
   CURRENT_DATA_CONSENT_VERSION,
@@ -22,14 +21,14 @@ import {
   validateProviderEndpoint,
 } from '../../lib/providers/validation';
 
-const blottyEl = document.getElementById('blotty')!;
 const form = document.getElementById('settings-form') as HTMLFormElement;
-const consentPanel = document.getElementById('privacy-consent')!;
+const consentPanel = document.getElementById('privacy-consent') as HTMLDetailsElement;
+const preferences = document.getElementById('preferences') as HTMLDetailsElement;
+const nextSteps = document.getElementById('next-steps')!;
 const consentTitle = document.getElementById('privacy-consent-title')!;
 const consentCheckbox = document.getElementById('data-consent') as HTMLInputElement;
 const consentState = document.getElementById('consent-state')!;
 const modeSelect = document.getElementById('checking-mode') as HTMLSelectElement;
-modeSelect?.addEventListener('change', () => { const details = document.getElementById('ai-setup') as HTMLDetailsElement | null; if (details) details.open = modeSelect.value === 'ai-assisted'; });
 const audienceSelect = document.getElementById('writing-audience') as HTMLSelectElement;
 const purposeSelect = document.getElementById('writing-purpose') as HTMLSelectElement;
 const baseUrlInput = document.getElementById('base-url') as HTMLInputElement;
@@ -59,12 +58,23 @@ const categoryBoxes = {
   style: document.getElementById('cat-style') as HTMLInputElement,
 };
 
-blottyEl.innerHTML = blottySvg('happy', 56); // static SVG, no user data
 
 let current: Settings;
+let editVersion = 0;
+
+function updateCheckingMode(): void {
+  const ai = modeSelect.value === 'ai-assisted';
+  document.getElementById('ai-section')!.hidden = !ai;
+  (document.getElementById('ai-setup') as HTMLDetailsElement).open = ai;
+  document.getElementById('checking-hint')!.textContent = ai
+    ? 'Offline checks run first. Local AI reviews your writing after a pause.'
+    : 'Check spelling and common mistakes without connecting to a model.';
+  saveBtn.textContent = ai ? 'Save & test' : 'Save settings';
+}
 
 function updateConsentUi(accepted: boolean): void {
   consentPanel.setAttribute('data-state', accepted ? 'accepted' : 'pending');
+  consentTitle.textContent = accepted ? 'Privacy and local processing' : 'Before you start';
   consentCheckbox.checked = accepted;
   consentCheckbox.disabled = accepted;
   consentState.textContent = accepted
@@ -116,6 +126,9 @@ function showResult(tone: 'ok' | 'error' | 'busy', message: string): void {
   saveResult.textContent = message;
   saveResult.setAttribute('data-tone', tone);
   saveResult.hidden = false;
+  if (document.activeElement === saveBtn) {
+    (nextSteps.hidden ? saveResult : nextSteps).scrollIntoView({ block: 'nearest' });
+  }
 }
 
 function privateSetup(origin: string): string {
@@ -131,12 +144,14 @@ async function persist(): Promise<boolean> {
   const alreadyAccepted = current.dataConsentVersion >= CURRENT_DATA_CONSENT_VERSION;
   if (!alreadyAccepted && !consentCheckbox.checked) {
     showResult('error', 'Review the privacy disclosure and tick the consent box before saving.');
+    consentPanel.open = true;
     consentCheckbox.focus();
     return false;
   }
 
   const blocklist = parseSiteHostList(blocklistArea.value);
   if (blocklist.invalid.length > 0) {
+    preferences.open = true;
     showResult(
       'error',
       `Use a hostname or web URL for each blocked site. Check: ${blocklist.invalid.slice(0, 3).join(', ')}`,
@@ -150,6 +165,8 @@ async function persist(): Promise<boolean> {
   try {
     endpoint = validateProviderEndpoint(kind, modeSelect?.value === 'offline' ? DEFAULT_BASE_URLS[kind] : baseUrlInput.value || DEFAULT_BASE_URLS[kind]);
   } catch (err) {
+    (document.getElementById('ai-setup') as HTMLDetailsElement).open = true;
+    baseUrlInput.focus();
     showResult(
       'error',
       err instanceof ProviderEndpointError ? err.message : 'That server address is not valid.',
@@ -191,11 +208,23 @@ async function persist(): Promise<boolean> {
   return true;
 }
 
+form.addEventListener('input', e => {
+  if (e.target === dictionaryInput) return; // The dictionary is saved separately.
+  editVersion++;
+  saveResult.hidden = true;
+  nextSteps.hidden = true;
+});
+
 form.addEventListener('submit', (e) => {
   e.preventDefault();
+  if (saveBtn.disabled || saveBtn.getAttribute('aria-disabled') === 'true') return;
+  const version = editVersion;
   void (async () => {
-    saveBtn.disabled = true;
+    // Retain keyboard focus so the next Tab reaches the workspace link.
+    saveBtn.setAttribute('aria-disabled', 'true');
     const saved = await persist();
+    if (version !== editVersion) return;
+    if (saved) nextSteps.hidden = false;
     if (saved && current.checkingMode === 'offline') {
       showResult('ok', 'Saved. Offline dictionary and rules are ready. No connection was made.');
     } else if (saved) {
@@ -205,11 +234,15 @@ form.addEventListener('submit', (e) => {
         code: 'network' as const,
         hint: 'Could not reach the background service.',
       }));
+      if (version !== editVersion) return;
       if (result.ok) showResult('ok', 'Saved and connected. You’re all set.');
       else showResult('error', `Saved, but the connection test failed: ${result.hint}`);
     }
-    saveBtn.disabled = false;
-  })();
+  })().catch(() => {
+    showResult('error', 'Could not save your settings. Try again before leaving this page.');
+  }).finally(() => {
+    saveBtn.removeAttribute('aria-disabled');
+  });
 });
 
 fetchModelsBtn.addEventListener('click', () => {
@@ -221,6 +254,7 @@ fetchModelsBtn.addEventListener('click', () => {
     modelsHint.textContent = 'Fetching…';
     modelsHint.hidden = false;
     if (!consentCheckbox.checked && current.dataConsentVersion < CURRENT_DATA_CONSENT_VERSION) {
+      consentPanel.open = true;
       modelsHint.textContent = 'Read the privacy notice and tick the box before connecting.';
       fetchModelsBtn.disabled = false;
       consentCheckbox.focus();
@@ -247,7 +281,13 @@ fetchModelsBtn.addEventListener('click', () => {
 });
 
 baseUrlInput.addEventListener('input', () => { modelPicker.reset(); modelListGeneration++; modelsHint.hidden = true; });
-modeSelect?.addEventListener('change', () => { modelPicker.reset(); modelListGeneration++; modelsHint.hidden = true; });
+modeSelect.addEventListener('change', () => {
+  updateCheckingMode();
+  modelPicker.reset();
+  modelListGeneration++;
+  modelsHint.hidden = true;
+  saveResult.hidden = true;
+});
 
 dictionaryAdd.addEventListener('click', () => {
   void (async () => {
@@ -299,10 +339,13 @@ async function init(): Promise<void> {
   current = await loadSettings();
   const accepted = current.dataConsentVersion >= CURRENT_DATA_CONSENT_VERSION;
   updateConsentUi(accepted);
+  consentPanel.open = !accepted;
+  preferences.open = accepted;
   if (!accepted) {
-    requestAnimationFrame(() => consentTitle.focus());
+    requestAnimationFrame(() => consentTitle.focus({ preventScroll: true }));
   }
-  if (modeSelect) modeSelect.value = current.checkingMode;
+  modeSelect.value = current.checkingMode;
+  updateCheckingMode();
   if (audienceSelect) audienceSelect.value = current.writingGoals.audience;
   if (purposeSelect) purposeSelect.value = current.writingGoals.purpose;
   baseUrlInput.value = current.provider.baseUrl;
@@ -328,7 +371,27 @@ async function init(): Promise<void> {
 
 void init().catch(()=>{form.setAttribute('aria-busy','false');showResult('error','Could not load your settings. Reload this page to try again.');});
 
+document.getElementById('copy-private-setup')?.addEventListener('click', async () => {
+  const commands = document.getElementById('private-setup')!;
+  const feedback = document.getElementById('private-setup-status')!;
+  feedback.hidden = false;
+  try {
+    await navigator.clipboard.writeText(commands.textContent ?? '');
+    feedback.textContent = 'Copied. Paste into a fresh PowerShell window and press Enter.';
+  } catch {
+    const range = document.createRange();
+    range.selectNodeContents(commands);
+    const selection = document.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    feedback.textContent = 'The commands are selected. Press Ctrl+C to copy them.';
+  }
+});
+
 document.getElementById('private-address')?.addEventListener('click', () => {
   baseUrlInput.value = 'http://127.0.0.1:11439';
-  baseUrlInput.dispatchEvent(new Event('input'));
+  baseUrlInput.dispatchEvent(new Event('input', {bubbles: true}));
+  const feedback = document.getElementById('private-setup-status')!;
+  feedback.hidden = false;
+  feedback.textContent = 'Private address selected. Choose Fetch models when Ollama is running.';
 });

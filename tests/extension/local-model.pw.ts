@@ -1,20 +1,12 @@
-import { chromium, expect, test } from '@playwright/test';
-import path from 'node:path';
+import { launchExtension } from '../helpers/extension';
+import { expect, test } from '@playwright/test';
 
 // Explicit live gate. Always use a disposable profile and synthetic test text.
 test('installed extension qualifies the local Ollama model', async ({}, testInfo) => {
   test.skip(process.env.RUN_REAL_MODELS !== '1', 'Requires an explicitly requested local model run.');
   test.setTimeout(180_000);
-  const extensionPath = path.resolve(process.env.INKWELL_EXTENSION_PATH || '.output/chrome-mv3');
-  const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?.trim();
-  const context = await chromium.launchPersistentContext(testInfo.outputPath('profile'), {
-    headless: true,
-    ...(executablePath ? { executablePath } : { channel: 'chromium' }),
-    args: [`--disable-extensions-except=${extensionPath}`, `--load-extension=${extensionPath}`],
-  });
+  const { context, id } = await launchExtension(testInfo);
   try {
-    const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
-    const id = new URL(worker.url()).host;
     const options = await context.newPage();
     await options.goto(`chrome-extension://${id}/options.html`);
     await options.locator('#checking-mode').selectOption('ai-assisted');
@@ -31,13 +23,21 @@ test('installed extension qualifies the local Ollama model', async ({}, testInfo
     await dashboard.goto(`chrome-extension://${id}/dashboard.html`);
     await dashboard.locator('#btn-new-doc-hub').click();
     const editor = dashboard.getByRole('textbox', { name: 'Document editor', exact: true });
-    await editor.fill('She walk home each evening.');
-    const card = dashboard.locator('.suggestion-card').filter({ hasText: 'walks' });
+    const paragraph = 'Hi Sam, thanks for all your help with the arrangements for next week. I will recieve the tickets tomorrow and send you a copy before lunch.';
+    await editor.fill(paragraph);
+    const edited = performance.now();
+    await expect.poll(() => dashboard.locator('.suggestion-card').filter({hasText: 'receive'}).isVisible(),
+      {intervals: [40], timeout: 10_000}).toBe(true);
+    console.log('First paragraph suggestion with AI enabled, including pause (ms)', Math.round(performance.now() - edited));
+    // This correction needs contextual checking. Basic subject pronoun
+    // agreement is also caught offline and would conceal a broken AI path.
+    await editor.fill('The meeting start at nine.');
+    const card = dashboard.locator('.suggestion-card').filter({ hasText: 'starts' });
     await expect(card).toBeVisible({ timeout: 60_000 });
     await card.locator('.btn-accept-suggestion').click();
-    await expect(editor).toHaveText('She walks home each evening.');
+    await expect(editor).toHaveText('The meeting starts at nine.');
     await dashboard.locator('#btn-undo').click();
-    await expect(editor).toHaveText('She walk home each evening.');
+    await expect(editor).toHaveText('The meeting start at nine.');
     await dashboard.locator('#nav-settings').click();
     await dashboard.locator('#settings-test-btn').click();
     await expect(dashboard.locator('#settings-status')).toHaveText('Connected and ready.', { timeout: 150_000 });

@@ -1,12 +1,10 @@
-import { chromium, expect, test, type BrowserContext, type Worker } from '@playwright/test';
-import path from 'node:path';
+import { launchExtension } from '../helpers/extension';
+import { expect, test, type BrowserContext, type Worker } from '@playwright/test';
 import { createServer } from 'node:http';
 
-const extensionPath=path.resolve(process.env.INKWELL_EXTENSION_PATH?.trim() || '.output/chrome-mv3');
 let context:BrowserContext;let worker:Worker;let base:string;
 test.beforeEach(async({},info)=>{
-  context=await chromium.launchPersistentContext(info.outputPath('profile'),{...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{channel:'chromium'}),headless:true,args:[`--disable-extensions-except=${extensionPath}`,`--load-extension=${extensionPath}`],viewport:{width:1440,height:960}});
-  worker=context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');base=`chrome-extension://${new URL(worker.url()).host}`;
+  ({ context, worker, base } = await launchExtension(info));
 });
 test.afterEach(async()=>{await context?.close();});
 async function consent(){const options=await context.newPage();await options.goto(base+'/options.html');await options.locator('#data-consent').check();await options.locator('button[type=submit]').click();await expect(options.locator('#save-result')).toContainText('Offline');await options.close();}

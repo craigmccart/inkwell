@@ -3,6 +3,7 @@ import type { OverlayHost } from './host';
 import { TYPE_COLORS, TYPE_LABELS } from './underlines';
 
 export interface CardCallbacks {
+  field?: HTMLElement;
   onApply(issue: DocIssue): void;
   onDismiss(issue: DocIssue): void;
   onAddToDictionary?(word: string): void;
@@ -66,12 +67,12 @@ export class SuggestionCard {
     return this.pointerInside;
   }
 
-  show(issue: DocIssue, anchor: Rect): void {
+  show(issue: DocIssue, anchor: Rect, returnToField?: HTMLElement): void {
     this.hide();
 
     const active = this.host.root.activeElement;
-    this.returnFocus =
-      active instanceof HTMLElement && active.matches('.ink-seg, .ink-status-review') ? active : null;
+    this.returnFocus = returnToField ??
+      (active instanceof HTMLElement && active.matches('.ink-seg, .ink-status-review') ? active : null);
 
     const card = document.createElement('div');
     card.className = 'ink-card';
@@ -118,6 +119,9 @@ export class SuggestionCard {
     applyBtn.type = 'button';
     applyBtn.className = 'ink-card-btn ink-card-btn-apply';
     applyBtn.textContent = 'Apply';
+    applyBtn.setAttribute('aria-label', issue.replacement
+      ? `Apply change from ${issue.original} to ${issue.replacement}`
+      : `Apply removal of ${issue.original}`);
     const dismissBtn = document.createElement('button');
     dismissBtn.type = 'button';
     dismissBtn.className = 'ink-card-btn ink-card-btn-dismiss';
@@ -131,7 +135,7 @@ export class SuggestionCard {
     applyBtn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      this.hide();
+      this.hide(true);
       this.callbacks.onApply(issue);
     });
     dismissBtn.addEventListener('click', (e) => {
@@ -169,7 +173,6 @@ export class SuggestionCard {
         });
         buttons.append(ignoreAllBtn);
       }
-      buttons.style.flexWrap = 'wrap';
     }
 
     card.append(typeRow);
@@ -195,7 +198,7 @@ export class SuggestionCard {
     this.card = card;
     this.currentIssueId = issue.id;
 
-    if (this.returnFocus) applyBtn.focus();
+    if (this.returnFocus) applyBtn.focus({ preventScroll: true });
 
     this.reposition(anchor);
 
@@ -226,7 +229,10 @@ export class SuggestionCard {
   hide(restoreFocus = false): void {
     const card = this.card;
     if (!card) return;
-    const target = this.returnFocus;
+    // A pointer can open the card without moving focus from the field. If
+    // the user then switches to the keyboard, restore the field before the
+    // focused button disappears. This keeps the active review intact.
+    const target = this.returnFocus?.isConnected ? this.returnFocus : this.callbacks.field;
     // Clear the observable state before touching the focused DOM. Removing a
     // focused card can synchronously trigger field deactivation, which calls
     // hide again. The re-entrant call must see an already-closed card.
@@ -236,7 +242,7 @@ export class SuggestionCard {
     this.returnFocus = null;
     window.removeEventListener('pointerdown', this.onWindowPointerDown);
     window.removeEventListener('keydown', this.onWindowKeyDown, true);
-    if (restoreFocus && target?.isConnected) target.focus();
+    if (restoreFocus && target?.isConnected) target.focus({ preventScroll: true });
     // Move focus while the card still exists so focusout has an overlay
     // relatedTarget. Removing it first would deactivate the field watcher.
     card.remove();

@@ -1,5 +1,5 @@
+import { extensionPath, launchExtension } from '../helpers/extension';
 import {
-  chromium,
   expect,
   test,
   type BrowserContext,
@@ -17,10 +17,6 @@ import {
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 
-const extensionPath = path.resolve(
-  process.env.INKWELL_EXTENSION_PATH?.trim() || '.output/chrome-mv3',
-);
-const customChromium = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?.trim();
 const fixtureModel = 'inkwell-smoke';
 
 function makeTextPdf(text: string): Buffer {
@@ -256,12 +252,6 @@ async function stopFixtureServer(server: Server): Promise<void> {
   });
 }
 
-async function extensionIdentity(context: BrowserContext): Promise<{ id: string; worker: Worker }> {
-  let worker = context.serviceWorkers()[0];
-  worker ??= await context.waitForEvent('serviceworker');
-  return { id: new URL(worker.url()).host, worker };
-}
-
 function attribute(node: CdpNode, name: string): string | undefined {
   const attributes = node.attributes ?? [];
   const index = attributes.indexOf(name);
@@ -337,16 +327,9 @@ test('the installed extension checks and fixes common web editor types', async (
   let context: BrowserContext | undefined;
 
   try {
-    context = await chromium.launchPersistentContext(testInfo.outputPath('profile'), {
-      headless: true,
-      ...(customChromium ? { executablePath: customChromium } : { channel: 'chromium' }),
-      args: [
-        `--disable-extensions-except=${extensionPath}`,
-        `--load-extension=${extensionPath}`,
-      ],
-    });
-
-    const { id, worker } = await extensionIdentity(context);
+    const installed = await launchExtension(testInfo);
+    context = installed.context;
+    const { id, worker } = installed;
     expect(id).toMatch(/^[a-p]{32}$/);
 
     await test.step('fresh install stays off until privacy consent is explicit', async () => {
@@ -506,6 +489,13 @@ test('the installed extension checks and fixes common web editor types', async (
         const field=page.locator(selector);await field.fill('A rather unclear sentence.');await field.press('ControlOrMeta+a');
         expect(await closedShadowNode(cdp,'ink-assist-rewrite-with-ai')).toBeUndefined();
         await field.press('Alt+Shift+r');
+        await waitForClosedShadowNode(cdp, 'ink-assist-rewrite-with-ai');
+        await page.keyboard.press('Escape');
+        await expect(field).toBeFocused();
+        expect(await field.evaluate(el => el instanceof HTMLTextAreaElement
+          ? el.value.slice(el.selectionStart, el.selectionEnd)
+          : window.getSelection()?.toString())).toBe('A rather unclear sentence.');
+        await page.keyboard.press('Alt+Shift+r');
         const action=await waitForClosedShadowNode(cdp,'ink-assist-rewrite-with-ai');await cdp.send('DOM.focus',{backendNodeId:action.backendNodeId});await page.keyboard.press('Enter');
         const apply=await waitForClosedShadowNode(cdp,'ink-assist-apply');
         expect(await field.evaluate(el=>(el as HTMLTextAreaElement).value ?? el.textContent)).toBe('A rather unclear sentence.');
@@ -513,6 +503,34 @@ test('the installed extension checks and fixes common web editor types', async (
         await expect.poll(()=>field.evaluate(el=>(el as HTMLTextAreaElement).value ?? el.textContent)).toBe('A clearer sentence.');
         await field.press('ControlOrMeta+z');await expect.poll(()=>field.evaluate(el=>(el as HTMLTextAreaElement).value ?? el.textContent)).toBe('A rather unclear sentence.');
       }
+      await page.close();
+    });
+    await test.step('an HTTP page can review rewrites even without clipboard support', async () => {
+      const page = await context!.newPage();
+      await page.route('http://inkwell.test/**', route => route.fulfill({
+        contentType: 'text/html', body: '<textarea aria-label="Letter" rows="5" cols="40"></textarea>',
+      }));
+      await page.goto('http://inkwell.test/letter');
+      const cdp = await context!.newCDPSession(page);
+      await cdp.send('DOM.enable');
+      expect(await page.evaluate(() => !!navigator.clipboard)).toBe(false);
+      const field = page.locator('textarea');
+      await field.fill('A rather unclear sentence.');
+      await field.press('ControlOrMeta+a');
+      await field.press('Alt+Shift+r');
+      await waitForClosedShadowNode(cdp, 'ink-assist-rewrite-with-ai');
+      await page.keyboard.press('Enter');
+      const copy = await waitForClosedShadowNode(cdp, 'ink-assist-copy');
+      await cdp.send('DOM.focus', {backendNodeId: copy.backendNodeId});
+      await page.keyboard.press('Enter');
+      await expect.poll(async () => {
+        const tree = await cdp.send('Accessibility.getFullAXTree');
+        return tree.nodes.some(n => String(n.name?.value).includes('Clipboard unavailable'));
+      }).toBe(true);
+      await expect(field).toHaveValue('A rather unclear sentence.');
+      await page.screenshot({path: testInfo.outputPath('rewrite-review.png')});
+      await page.keyboard.press('Escape');
+      await expect(field).toBeFocused();
       await page.close();
     });
     await test.step('Lexical-style fields offer an offline review bubble that follows scrolling', async () => {

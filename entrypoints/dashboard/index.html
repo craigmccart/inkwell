@@ -33,7 +33,7 @@
     <div id="dashboard-shell" class="app-shell" hidden>
 
       <!-- ═══ SIDEBAR ═══ -->
-      <aside id="document-sidebar" class="sidebar" role="navigation" aria-label="Primary navigation">
+      <div id="document-sidebar" class="sidebar" role="navigation" aria-label="Primary navigation">
         <div class="sidebar-header">
           <img class="brand-symbol" src="/brand-mark.svg" width="36" height="36" alt="" />
           <div id="blotty-sidebar" class="blotty-small" aria-hidden="true"></div>
@@ -44,7 +44,7 @@
         </div>
 
         <div id="sidebar-content" class="sidebar-content">
-        <nav class="sidebar-nav">
+        <div class="sidebar-nav">
           <button id="nav-active-docs" class="nav-item active" aria-current="page" aria-label="Docs" title="Docs">
             <svg class="nav-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
               <path d="M4 4h12v12H4V4z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
@@ -65,7 +65,7 @@
             </svg>
             <span>Settings</span>
           </button>
-        </nav>
+        </div>
 
         <div class="sidebar-actions">
           <button id="btn-new-doc" class="btn-new-doc">
@@ -91,11 +91,11 @@
         <div class="sidebar-footer">
           <span class="sidebar-version">Private by design</span>
         </div>
-      </aside>
+      </div>
       <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
 
       <!-- ═══ MAIN AREA ═══ -->
-      <div class="main-area">
+      <main class="main-area">
         <p id="import-status" class="import-status" role="status" hidden></p>
 
         <!-- ── DOCS HUB ──
@@ -231,10 +231,11 @@
 
           <!-- Editor panel -->
           <div class="editor-panel">
+            <h1 class="sr-only">Document editor</h1>
             <div class="editor-topbar">
               <div class="editor-navigation-actions">
               <button id="btn-editor-sidebar" class="sidebar-toggle" type="button" aria-label="Collapse document sidebar" aria-controls="sidebar-content" aria-expanded="true" title="Toggle document sidebar (Ctrl+\)"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2.5" y="3" width="15" height="14" rx="2"/><path d="M7.5 3v14M5 7h.1M5 10h.1"/></svg></button>
-              <button id="btn-back-to-docs" class="btn-back" aria-label="Back to documents">
+              <button id="btn-back-to-docs" class="btn-back" aria-label="Back to Docs">
                 <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
                   <path d="M9.5 3.5L5 8l4.5 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
                 </svg>
@@ -260,7 +261,7 @@
                     <p class="export-brand-note">PDF and Word include a small Inkwell footer.</p>
                   </div>
                 </div>
-                <button id="btn-delete-doc" class="btn-ghost btn-danger btn-sm" aria-label="Move to trash">
+                <button id="btn-delete-doc" class="btn-ghost btn-danger btn-sm" aria-label="Delete document and move it to Trash">
                   <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
                     <path d="M5 4h6M3 6h10l-.8 8H3.8L3 6z" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
                   </svg>
@@ -314,8 +315,9 @@
           <aside id="suggestions-panel" class="suggestions-panel" aria-label="Editorial suggestions">
             <div class="suggestions-header">
               <div class="suggestions-title-row">
-                <h2 class="suggestions-title">Review <span id="review-loading" class="review-loading" role="status" hidden><span class="loading-ring" aria-hidden="true"></span><span class="sr-only" id="review-loading-label">Checking your writing</span></span></h2><button id="btn-close-review" class="btn-ghost" type="button">Close review</button>
+                <h2 class="suggestions-title">Review <span id="review-loading" class="review-loading" hidden><span class="loading-ring" aria-hidden="true"></span><span class="sr-only" id="review-loading-label">Checking your writing</span></span></h2><button id="btn-close-review" class="btn-ghost" type="button">Close review</button>
                 <div class="pulse-row">
+                  <span id="review-announcement" class="sr-only" role="status" aria-atomic="true"></span>
                   <span id="writing-pulse" class="writing-pulse" data-state="idle">Start writing to review</span>
                   <button id="btn-check-now" class="btn-check-now" type="button">Check now</button>
                 </div>
@@ -329,13 +331,13 @@
                 <meter id="reading-ease-meter" min="0" max="100" value="0" aria-label="Estimated reading ease" aria-describedby="reading-ease-help" hidden></meter>
                 <details><summary>About this score</summary><p id="reading-ease-help">Estimated Flesch reading ease, from 0 to 100. Higher means easier to read. It measures sentence and word length, not correctness or writing quality. Needs at least 100 words.</p></details>
               </div>
-              <div class="review-tabs" role="tablist" aria-label="Writing tools"><button role="tab" aria-selected="true" data-review="suggestions">Suggestions</button><button role="tab" aria-selected="false" data-review="goals">Goals</button><button role="tab" aria-selected="false" data-review="tone">Tone</button></div>
-              <div class="suggestions-tabs" role="tablist">
+              <div class="review-tabs" role="tablist" aria-label="Writing tools"><button role="tab" aria-selected="true" data-review="suggestions">Suggestions</button><button role="tab" aria-selected="false" tabindex="-1" data-review="goals">Goals</button><button role="tab" aria-selected="false" tabindex="-1" data-review="tone">Tone</button></div>
+              <div class="suggestions-tabs" role="tablist" aria-label="Filter suggestions">
                 <button class="sugg-tab active" data-filter="all" role="tab" aria-selected="true">All <span class="tab-count"></span></button>
-                <button class="sugg-tab" data-filter="grammar" role="tab" aria-selected="false">Grammar <span class="tab-count"></span></button>
-                <button class="sugg-tab" data-filter="spelling" role="tab" aria-selected="false">Spelling <span class="tab-count"></span></button>
-                <button class="sugg-tab" data-filter="punctuation" role="tab" aria-selected="false">Punctuation <span class="tab-count"></span></button>
-                <button class="sugg-tab" data-filter="style" role="tab" aria-selected="false">Style <span class="tab-count"></span></button>
+                <button class="sugg-tab" data-filter="grammar" role="tab" aria-selected="false" tabindex="-1">Grammar <span class="tab-count"></span></button>
+                <button class="sugg-tab" data-filter="spelling" role="tab" aria-selected="false" tabindex="-1">Spelling <span class="tab-count"></span></button>
+                <button class="sugg-tab" data-filter="punctuation" role="tab" aria-selected="false" tabindex="-1">Punctuation <span class="tab-count"></span></button>
+                <button class="sugg-tab" data-filter="style" role="tab" aria-selected="false" tabindex="-1">Style <span class="tab-count"></span></button>
               </div>
             </div>
             <section id="goals-panel" class="writing-tool-panel" hidden>
@@ -347,7 +349,7 @@
             <section id="tone-panel" class="writing-tool-panel" hidden><h3>How might this sound?</h3><p>Tone is an AI estimate, not a judgement. Review the selected passage, or the document up to 6,000 characters.</p><button id="btn-tone" class="btn-primary">Review tone</button><div id="tone-result" role="status"></div></section>
 
             <section id="batch-review" class="writing-tool-panel" hidden></section>
-            <div id="suggestions-list" class="suggestions-list" role="list" aria-live="polite"></div>
+            <div id="suggestions-list" class="suggestions-list" role="region" aria-label="Writing suggestions"></div>
             <div id="suggestions-empty" class="suggestions-empty" style="display:none">
               <div id="blotty-happy" class="blotty-sugg" aria-hidden="true"></div>
               <p class="sugg-empty-text">Writing looks clear. Inkwell will keep monitoring as you type.</p>
@@ -361,7 +363,7 @@
 
         </div><!-- /editor-container -->
 
-      </div><!-- /main-area -->
+      </main><!-- /main-area -->
     </div><!-- /app-shell -->
 
     <script type="module" src="./main.ts"></script>

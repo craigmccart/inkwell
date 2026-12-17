@@ -1,7 +1,6 @@
 import { chromium } from '@playwright/test';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
-import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -11,130 +10,6 @@ const repositoryRoot = path.resolve(assetDirectory, '..', '..');
 const validationDirectory = path.join(repositoryRoot, '.output', 'validation', 'accessibility');
 const extensionPath = path.join(repositoryRoot, '.output', 'chrome-mv3');
 const customChromium = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?.trim();
-const fixtureModel = 'inkwell-store-capture';
-
-function sendJson(response, value, statusCode = 200) {
-  response.writeHead(statusCode, {
-    'Content-Type': 'application/json; charset=utf-8',
-    'Cache-Control': 'no-store',
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Headers': 'Content-Type',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  });
-  response.end(JSON.stringify(value));
-}
-
-async function readBody(request) {
-  let body = '';
-  for await (const chunk of request) body += String(chunk);
-  return body;
-}
-
-async function startFixtureServer() {
-  const server = createServer((request, response) => {
-    void (async () => {
-      if (request.method === 'OPTIONS') {
-        sendJson(response, {});
-        return;
-      }
-
-      const requestUrl = new URL(request.url ?? '/', 'http://127.0.0.1');
-      if (requestUrl.pathname === '/api/tags') {
-        sendJson(response, { models: [{ name: fixtureModel }] });
-        return;
-      }
-
-      if (requestUrl.pathname === '/api/chat') {
-        const raw = await readBody(request);
-        const parsed = JSON.parse(raw);
-        const messages = Array.isArray(parsed.messages) ? parsed.messages : [];
-        const prompt = messages.at(-1)?.content ?? '';
-        const fullPrompt = messages.map((message) => message?.content ?? '').join('\n');
-        const issues = [];
-        if (prompt.includes('recieve')) {
-          issues.push({
-            type: 'spelling',
-            original: 'recieve',
-            replacement: 'receive',
-            explanation: 'Correct the misspelling.',
-          });
-        }
-        if (prompt.includes('tommorow')) {
-          issues.push({
-            type: 'spelling',
-            original: 'tommorow',
-            replacement: 'tomorrow',
-            explanation: 'Correct the misspelling.',
-          });
-        }
-        if (prompt.includes('She walk to work every day.')) {
-          issues.push({
-            type: 'grammar',
-            original: 'She walk',
-            replacement: 'She walks',
-            explanation: 'Make the subject and verb agree.',
-          });
-        }
-        if (prompt.includes('This sentence has an obvious punctuation error! !')) {
-          issues.push({
-            type: 'punctuation',
-            original: '! !',
-            replacement: '!',
-            explanation: 'Remove the duplicate punctuation mark.',
-          });
-        }
-        if (
-          prompt.includes('Due to the fact that it was raining, we stayed inside.') &&
-          fullPrompt.includes('Also report wordiness')
-        ) {
-          issues.push({
-            type: 'style',
-            original: 'Due to the fact that it was raining, we stayed inside.',
-            replacement: 'Because it was raining, we stayed inside.',
-            explanation: 'Use a more concise phrase.',
-          });
-        }
-        if (prompt.includes('Your welcome')) {
-          issues.push({
-            type: 'grammar',
-            original: 'Your welcome',
-            replacement: "You're welcome",
-            explanation: "Use the contraction for 'you are'.",
-          });
-        }
-        sendJson(response, {
-          message: { role: 'assistant', content: JSON.stringify({ issues }) },
-          done: true,
-        });
-        return;
-      }
-
-      sendJson(response, { error: 'Not found' }, 404);
-    })().catch((error) => {
-      sendJson(response, { error: String(error) }, 500);
-    });
-  });
-
-  await new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', resolve);
-  });
-  const address = server.address();
-  return { server, url: `http://127.0.0.1:${address.port}` };
-}
-
-async function stopServer(server) {
-  await new Promise((resolve, reject) => {
-    server.close((error) => (error ? reject(error) : resolve()));
-  });
-}
-
-async function extensionId(context) {
-  let worker = context.serviceWorkers()[0];
-  worker ??= await context.waitForEvent('serviceworker');
-  return new URL(worker.url()).host;
-}
-
 async function waitForFonts(page) {
   await page.evaluate(() => document.fonts.ready);
 }
@@ -159,7 +34,6 @@ async function captureProductScreenshots() {
   }
 
   const profile = await mkdtemp(path.join(tmpdir(), 'inkwell-store-assets-'));
-  const { server, url: fixtureUrl } = await startFixtureServer();
   let context;
 
   try {
@@ -168,13 +42,13 @@ async function captureProductScreenshots() {
       reducedMotion: 'reduce',
       viewport: { width: 1280, height: 800 },
       ...(customChromium ? { executablePath: customChromium } : { channel: 'chromium' }),
-      args: [
-        `--disable-extensions-except=${extensionPath}`,
-        `--load-extension=${extensionPath}`,
-      ],
+      ignoreDefaultArgs: ['--disable-extensions'],
+      args: ['--enable-unsafe-extension-debugging'],
     });
 
-    const id = await extensionId(context);
+    const session = await context.browser().newBrowserCDPSession();
+    const {id} = await session.send('Extensions.loadUnpacked', {path: extensionPath});
+    await session.detach();
     for (const existingPage of context.pages()) await existingPage.close();
 
     const options = await context.newPage();
@@ -188,6 +62,7 @@ async function captureProductScreenshots() {
     await options.locator('#data-consent').check();
     await options.locator('button[type=submit]').click();
     await options.locator('#save-result').filter({hasText:'Offline'}).waitFor();
+    await options.locator('#preferences > summary').click();
     await options.locator('input[name="dialect"][value="en-AU"]').check();
     await options.locator('#dictionary-word').fill('Colourise');
     await options.locator('#dictionary-add').click();
@@ -269,7 +144,6 @@ async function captureProductScreenshots() {
     await dashboard.close();
   } finally {
     await context?.close();
-    await stopServer(server);
     const resolvedProfile=path.resolve(profile);
     if(path.dirname(resolvedProfile)!==path.resolve(tmpdir()) || !path.basename(resolvedProfile).startsWith('inkwell-'))throw new Error('Unexpected capture profile path');
     await rm(resolvedProfile, { recursive: true, force: true });

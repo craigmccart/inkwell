@@ -120,6 +120,12 @@ async function init(): Promise<void> {
     issueLine.hidden = false;
   } else if (settings.pauseUntil > Date.now()) {
     issueLine.hidden = false; issueLine.textContent = 'Paused until ' + new Date(settings.pauseUntil).toLocaleTimeString('en-GB', {hour:'2-digit',minute:'2-digit'});
+  } else if (state && settings.enabled && !activeHost) {
+    issueLine.hidden = false;
+    issueLine.textContent = 'Use a writing field on a web page or open My Inkwell.';
+  } else if (state?.siteDisabled && settings.enabled) {
+    issueLine.hidden = false;
+    issueLine.textContent = 'Checking is off for this site.';
   } else if (state && settings.enabled) {
     if (state.checkPhase === 'error') {
       issueLine.textContent = 'Checker unavailable on this page. Open settings to reconnect.';
@@ -134,7 +140,7 @@ async function init(): Promise<void> {
         ? `${state.issueCount} suggestion${state.issueCount === 1 ? '' : 's'} on this page`
         : 'No suggestions on this page right now';
     } else {
-      issueLine.textContent = 'Start typing to check this page.';
+      issueLine.textContent = 'Start typing, then click a marked word or press Alt+Shift+G.';
     }
     if (state.checkHint) issueLine.textContent += ` ${state.checkHint}`;
     issueLine.hidden = false;
