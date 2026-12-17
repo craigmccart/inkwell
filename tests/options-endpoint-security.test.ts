@@ -23,9 +23,9 @@ async function loadOptions(permissionGranted: boolean, initialSettings?: Setting
       : { ok: true, models: [] },
   ) as typeof chrome.runtime.sendMessage;
   await import('../entrypoints/options/main');
-  await vi.waitFor(() => expect((document.getElementById('provider') as HTMLSelectElement).value)
-    .toBe(initialSettings?.provider.kind ?? 'ollama'));
+  await vi.waitFor(() => expect(document.getElementById('settings-form')?.getAttribute('aria-busy')).toBe('false'));
   const consent = document.getElementById('data-consent') as HTMLInputElement;
+  (document.getElementById('checking-mode') as HTMLSelectElement).value = 'ai-assisted';
   consent.checked = true;
   consent.dispatchEvent(new Event('change', { bubbles: true }));
   return { ...chromeMock, request };
@@ -42,101 +42,46 @@ describe('options endpoint security', () => {
     vi.resetModules();
     document.documentElement.innerHTML = '';
   });
-
-  it.each(['openrouter', 'gemini', 'openai', 'anthropic'])(
-    'locks the official %s server address and directs custom servers to OpenAI-compatible',
-    async (kind) => {
-      await loadOptions(true);
-      const provider = document.getElementById('provider') as HTMLSelectElement;
-      const baseUrl = document.getElementById('base-url') as HTMLInputElement;
-      const hint = document.getElementById('base-url-hint');
-
-      provider.value = kind;
-      provider.dispatchEvent(new Event('change', { bubbles: true }));
-
-      expect(baseUrl.readOnly).toBe(true);
-      expect(hint?.textContent).toMatch(/official API address is fixed/i);
-      expect(hint?.textContent).toMatch(/LM Studio \/ OpenAI-compatible/i);
-    },
-  );
-
-  it.each(['ollama', 'openai-compat'])(
-    'makes the server address editable again for %s',
-    async (kind) => {
-      await loadOptions(true);
-      const provider = document.getElementById('provider') as HTMLSelectElement;
-      const baseUrl = document.getElementById('base-url') as HTMLInputElement;
-
-      provider.value = 'openai';
-      provider.dispatchEvent(new Event('change', { bubbles: true }));
-      expect(baseUrl.readOnly).toBe(true);
-
-      provider.value = kind;
-      provider.dispatchEvent(new Event('change', { bubbles: true }));
-
-      expect(baseUrl.readOnly).toBe(false);
-    },
-  );
-
-  it('normalises a legacy custom cloud address instead of locking it into the read-only field', async () => {
-    await loadOptions(true, {
-      ...DEFAULT_SETTINGS,
-      dataConsentVersion: CURRENT_DATA_CONSENT_VERSION,
-      provider: {
-        kind: 'openai',
-        baseUrl: 'https://legacy-proxy.example/v1',
-        model: 'gpt-test',
-      },
-    });
-
-    const baseUrl = document.getElementById('base-url') as HTMLInputElement;
-    expect(baseUrl.readOnly).toBe(true);
-    expect(baseUrl.value).toBe(DEFAULT_BASE_URLS.openai);
-  });
-
   it('blocks plaintext remote model servers before requesting permission or saving', async () => {
     const { local, request } = await loadOptions(true);
-    const provider = document.getElementById('provider') as HTMLSelectElement;
-    provider.value = 'openai-compat';
-    provider.dispatchEvent(new Event('change', { bubbles: true }));
     (document.getElementById('base-url') as HTMLInputElement).value = 'http://192.168.1.20:1234';
 
     submit();
     await vi.waitFor(() => {
-      expect(document.getElementById('save-result')?.textContent).toMatch(/HTTPS|loopback/i);
+      expect(document.getElementById('save-result')?.textContent).toMatch(/this computer/i);
     });
     expect(request).not.toHaveBeenCalled();
     expect(local.set).not.toHaveBeenCalled();
   });
 
-  it('surfaces exact cloud-origin permission denial and saves nothing', async () => {
-    const { local, request } = await loadOptions(false);
-    const provider = document.getElementById('provider') as HTMLSelectElement;
-    provider.value = 'openai';
-    provider.dispatchEvent(new Event('change', { bubbles: true }));
-
+  it('offers every fetched model in a select and persists a choice without typing', async () => {
+    const { store } = await loadOptions(true);
+    chrome.runtime.sendMessage = vi.fn(async (message: {t:string}) => message.t === 'listModels'
+      ? {ok:true,models:['alpha:latest','beta:small','gamma:large','delta:instruct','epsilon:latest']}
+      : {ok:true}) as unknown as typeof chrome.runtime.sendMessage;
+    document.getElementById('fetch-models')!.click();
+    await vi.waitFor(() => expect(document.querySelectorAll('#model-list option[data-available-model]')).toHaveLength(5));
+    expect(store.get('settings')).toBeUndefined();
+    const chooser = document.getElementById('model-list') as HTMLSelectElement;
+    expect(chooser.tagName).toBe('SELECT');
+    chooser.value='beta:small'; chooser.dispatchEvent(new Event('change'));
     submit();
-    await vi.waitFor(() => {
-      expect(document.getElementById('save-result')?.textContent).toContain('Permission for https://api.openai.com was declined');
-    });
-    expect(request).toHaveBeenCalledWith({ origins: ['https://api.openai.com/*'] });
-    expect(local.set).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(store.get('settings')?.provider.model).toBe('beta:small'));
   });
 
-  it('saves and qualifies a built-in cloud provider after the exact grant succeeds', async () => {
-    const { store, request } = await loadOptions(true);
-    const provider = document.getElementById('provider') as HTMLSelectElement;
-    provider.value = 'openai';
-    provider.dispatchEvent(new Event('change', { bubbles: true }));
-
-    submit();
-    await vi.waitFor(() => {
-      expect(document.getElementById('save-result')?.textContent).toBe('Saved and connected. You’re all set.');
-    });
-    expect(request).toHaveBeenCalledWith({ origins: ['https://api.openai.com/*'] });
-    expect(store.get('settings')?.provider).toEqual(expect.objectContaining({
-      kind: 'openai',
-      baseUrl: 'https://api.openai.com',
-    }));
+  it('discards model lists arriving after a provider change', async () => {
+    await loadOptions(true);
+    let finish!: (value:unknown) => void;
+    const request = vi.fn(() => new Promise(resolve => {finish=resolve;}));
+    chrome.runtime.sendMessage=request as typeof chrome.runtime.sendMessage;
+    document.getElementById('fetch-models')!.click();
+    await vi.waitFor(() => expect(request).toHaveBeenCalled());
+    const provider=document.getElementById('base-url') as HTMLInputElement;
+    provider.value='http://localhost:11439';provider.dispatchEvent(new Event('input'));
+    finish({ok:true,models:['old-server-model']});
+    await vi.waitFor(() => expect((document.getElementById('fetch-models') as HTMLButtonElement).disabled).toBe(false));
+    expect(document.querySelectorAll('#model-list option[data-available-model]')).toHaveLength(0);
+    expect(document.getElementById('models-hint')!.hidden).toBe(true);
   });
+
 });

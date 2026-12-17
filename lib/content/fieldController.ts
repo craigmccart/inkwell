@@ -1,3 +1,4 @@
+import { Dismissals } from '../checker/dismissals';
 // Per-field orchestration: debounced checking, chunk diffing, underline
 // rendering, and the apply/dismiss lifecycle.
 import { chunkText, type Chunk } from '../checker/chunker';
@@ -23,26 +24,27 @@ export interface FieldEnv {
   addToDictionary?(word: string): void;
 }
 
-const DEBOUNCE_MS = 800;
+const DEBOUNCE_MS = 480;
 const LARGE_DOC_CHARS = 20_000;
 const LARGE_DOC_WINDOW = 2_500;
-const HOVER_SHOW_MS = 150;
-const HOVER_HIDE_MS = 300;
 const MAX_HASH_ENTRIES = 200;
 const SCROLLING_OVERFLOWS = new Set(['auto', 'scroll', 'hidden', 'overlay', 'clip']);
 
 export class FieldController {
   private issuesByHash = new Map<string, IssueDto[]>();
-  private dismissed = new Set<string>();
+  private dismissed = new Dismissals();
   private ignoredWords = new Set<string>();
   private chunks: Chunk[] = [];
   private pending = new Map<string, string>(); // requestId -> chunkHash
   private currentIssues: DocIssue[] = [];
+  private visibleSpecs: SegmentSpec[] = [];
   private textIndexCache: TextIndex | null = null;
   private lastTextLength = 0;
   private lastReportedCount = -1;
   private userEdited = false;
+  private incomplete = new Set<string>();
   private droppedCount = 0;
+  private coverage: 'offline' | 'ai-assisted' | undefined;
   private incompleteHint: string | null = null;
   private hasCompletedCheck = false;
 
@@ -51,8 +53,6 @@ export class FieldController {
   private visible = true;
   private rafId: number | null = null;
   private debounceTimer: ReturnType<typeof setTimeout> | undefined;
-  private hoverShowTimer: ReturnType<typeof setTimeout> | undefined;
-  private hoverHideTimer: ReturnType<typeof setTimeout> | undefined;
   private resizeObserver: ResizeObserver | null = null;
   private intersectionObserver: IntersectionObserver | null = null;
 
@@ -66,8 +66,6 @@ export class FieldController {
   ) {
     const host = getOverlayHost();
     this.underlines = new UnderlineLayer(host, {
-      onEnter: (id, anchor) => this.onSegmentEnter(id, anchor),
-      onLeave: () => this.onSegmentLeave(),
       onPress: (id, anchor) => this.showCard(id, anchor),
     });
     this.card = new SuggestionCard(host, {
@@ -78,7 +76,10 @@ export class FieldController {
         : undefined,
       onIgnoreAll: (word) => this.ignoreAll(word),
     });
-    this.status = new OverlayStatus(host);
+    this.status = new OverlayStatus(host, () => {
+      const first = this.visibleSpecs[0];
+      if (first?.rects[0]) this.showCard(first.issueId, first.rects[0]);
+    }, () => this.target.el.focus({ preventScroll: true }));
   }
 
   private onInput = (event: Event): void => {
@@ -94,6 +95,8 @@ export class FieldController {
     this.hasCompletedCheck = false;
     this.droppedCount = 0;
     this.incompleteHint = null;
+    for (const hash of this.incomplete) this.issuesByHash.delete(hash);
+    this.incomplete.clear();
     this.rechunk();
     this.scheduleRender();
     this.scheduleCheck();
@@ -116,7 +119,6 @@ export class FieldController {
   };
 
   private onScrollOrResize = (): void => {
-    this.card.hide();
     this.scheduleRender();
   };
 
@@ -156,13 +158,12 @@ export class FieldController {
     this.intersectionObserver?.disconnect();
     this.intersectionObserver = null;
     clearTimeout(this.debounceTimer);
-    clearTimeout(this.hoverShowTimer);
-    clearTimeout(this.hoverHideTimer);
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
     if (this.pending.size > 0) {
+      for (const hash of this.pending.values()) this.issuesByHash.delete(hash);
       this.env.port.cancel([...this.pending.keys()]);
       this.pending.clear();
     }
@@ -177,10 +178,12 @@ export class FieldController {
   settingsChanged(): void {
     clearTimeout(this.debounceTimer);
     if (this.pending.size > 0) {
+      for (const hash of this.pending.values()) this.issuesByHash.delete(hash);
       this.env.port.cancel([...this.pending.keys()]);
       this.pending.clear();
     }
     this.issuesByHash.clear();
+    this.incomplete.clear();
     this.dismissed.clear();
     this.ignoredWords.clear();
     this.currentIssues = [];
@@ -212,6 +215,7 @@ export class FieldController {
   private rechunk(): void {
     const settings = this.env.getSettings();
     const text = this.getText();
+    this.dismissed.update(text);
     this.lastTextLength = text.length;
     this.chunks = chunkText(text, settings.dialect);
     const current = new Set(this.chunks.map((c) => c.hash));
@@ -231,7 +235,10 @@ export class FieldController {
       if (!current.has(hash)) stale.push(requestId);
     }
     if (stale.length > 0) {
-      for (const id of stale) this.pending.delete(id);
+      for (const id of stale) {
+        this.issuesByHash.delete(this.pending.get(id)!);
+        this.pending.delete(id);
+      }
       this.env.port.cancel(stale);
     }
   }
@@ -283,6 +290,12 @@ export class FieldController {
   }
 
   private onCheckResponse(requestId: string, resp: PortResponse): void {
+    if (resp.t === 'assistance' || !this.pending.has(requestId)) return;
+    if (resp.t === 'result' && resp.provisional) {
+      this.issuesByHash.set(resp.chunkHash, resp.issues);
+      this.scheduleRender();
+      return;
+    }
     this.pending.delete(requestId);
     if (resp.t === 'error') {
       // console.warn, not debug: a silent failure here is indistinguishable
@@ -300,6 +313,8 @@ export class FieldController {
       this.env.reportStatus?.({ phase: 'error', count: 0, code: resp.code, hint: resp.hint });
       return;
     }
+    if (resp.dropped || resp.incomplete) this.incomplete.add(resp.chunkHash);
+    this.coverage = resp.coverage;
     this.droppedCount += Math.max(0, Math.trunc(resp.dropped ?? 0));
     if (resp.incomplete) this.incompleteHint ??= resp.incomplete.hint;
     if (resp.dropped && resp.issues.length === 0) {
@@ -324,8 +339,11 @@ export class FieldController {
   }
 
   private render(): void {
+    this.status.reposition(this.statusAnchor());
     if (!this.active || this.composing || !this.visible) {
       this.underlines.clear();
+      this.visibleSpecs = [];
+      this.card.hide();
       return;
     }
 
@@ -346,7 +364,7 @@ export class FieldController {
         // offset keeps each occurrence separately clickable and dismissable —
         // without this, clicking the second underline edits the first one.
         const id = `${issue.id}@${docStart}`;
-        if (this.dismissed.has(id)) continue;
+        if (this.dismissed.has({ ...issue, start: docStart })) continue;
         docIssues.push({
           ...issue,
           id,
@@ -398,8 +416,15 @@ export class FieldController {
       if (rects.length > 0) visibleSpecs.push({ ...spec, rects });
     }
     this.underlines.render(visibleSpecs);
+    this.visibleSpecs = visibleSpecs;
+    if (this.card.visibleIssueId) {
+      const anchor = visibleSpecs.find(spec => spec.issueId === this.card.visibleIssueId)?.rects[0];
+      if (anchor) this.card.reposition(anchor);
+      else this.card.hide();
+    }
     const visibleCount = new Set(visibleSpecs.map((spec) => spec.issueId)).size;
     this.report(visibleCount);
+    if (visibleCount && this.pending.size > 0) this.status.announce({ state: 'checked', issueCount: visibleCount, coverage: 'offline' }, this.statusAnchor());
     if (this.hasCompletedCheck && this.pending.size === 0) {
       if (this.incompleteHint) {
         this.status.announce(
@@ -427,8 +452,8 @@ export class FieldController {
           hint: `${this.droppedCount} model suggestion${this.droppedCount === 1 ? '' : 's'} could not be located safely.`,
         });
       } else {
-        this.status.announce({ state: 'checked', issueCount: visibleCount }, this.statusAnchor());
-        this.env.reportStatus?.({ phase: 'checked', count: visibleCount });
+        this.status.announce({ state: 'checked', issueCount: visibleCount, coverage: this.coverage }, this.statusAnchor());
+        this.env.reportStatus?.({ phase: 'checked', count: visibleCount, hint: this.coverage === 'offline' ? 'Offline dictionary and rules checked. Contextual AI checking was not used.' : undefined });
       }
     }
   }
@@ -456,28 +481,7 @@ export class FieldController {
     return clip;
   }
 
-  private onSegmentEnter(issueId: string, anchor: Rect): void {
-    clearTimeout(this.hoverHideTimer);
-    clearTimeout(this.hoverShowTimer);
-    this.hoverShowTimer = setTimeout(() => this.showCard(issueId, anchor), HOVER_SHOW_MS);
-  }
-
-  private onSegmentLeave(): void {
-    clearTimeout(this.hoverShowTimer);
-    this.scheduleCardHide();
-  }
-
-  private scheduleCardHide(): void {
-    clearTimeout(this.hoverHideTimer);
-    this.hoverHideTimer = setTimeout(() => {
-      if (this.card.isPointerInside) this.scheduleCardHide();
-      else this.card.hide();
-    }, HOVER_HIDE_MS);
-  }
-
   private showCard(issueId: string, anchor: Rect): void {
-    clearTimeout(this.hoverShowTimer);
-    clearTimeout(this.hoverHideTimer);
     const issue = this.currentIssues.find((i) => i.id === issueId);
     if (issue) this.card.show(issue, anchor);
   }
@@ -515,7 +519,7 @@ export class FieldController {
         }
         // overlapping the applied span — drop
       }
-      this.issuesByHash.set(fnvHash(newChunkText), shifted);
+      if (!this.incomplete.has(issue.chunkHash)) this.issuesByHash.set(fnvHash(newChunkText), shifted);
     }
     this.scheduleRender();
   }
@@ -545,7 +549,7 @@ export class FieldController {
   }
 
   private dismiss(issue: DocIssue): void {
-    this.dismissed.add(issue.id);
+    this.dismissed.add({ ...issue, start: issue.docStart });
     this.scheduleRender();
   }
 

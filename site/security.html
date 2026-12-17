@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Try Inkwell, a private writing assistant with offline English proofreading and optional local AI.">
+  <title>Security case study | Inkwell</title>
+  <link rel="icon" href="assets/brand-mark.svg">
+  <link rel="stylesheet" href="style.css">
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+  <a class="wordmark" href="index.html"><img src="assets/brand-mark.svg" width="36" height="36" alt="">Inkwell</a>
+  <nav aria-label="Main"><a href="index.html#try">Try it</a><a href="security.html">Security</a><a href="privacy.html">Privacy</a><a class="install" href="help.html#install">Get Inkwell <span aria-hidden="true">↗</span></a></nav>
+</header>
+<main id="main" class="article">
+<p class="eyebrow">Security case study</p><h1>Who gets to read your draft?</h1>
+<p class="intro">A browser assistant needs access to the place where you write. Inkwell limits what happens next.</p>
+<h2>Start with the field</h2><p>Web pages can change a field after it receives focus. Inkwell checks field eligibility again during input, excludes recognised sensitive controls and follows the top-level site’s disabled list across frames. The background worker makes the final decision before processing a request.</p>
+<h2>Check the model behind the address</h2><p>A loopback address alone says little about where inference runs. Inkwell checks Ollama’s local-only status and installed model metadata before sending text. It refuses remote providers and redirects. The private launcher uses a separate local port so the normal server can keep its settings.</p><p>This assumes a trustworthy Ollama process. Another program on the computer could impersonate a local service. The extension cannot prove how an arbitrary process handles data.</p>
+<h2>Treat suggestions as untrusted</h2><p>Passages may contain instructions meant for the model. Inkwell separates the passage from its instructions, requires structured output, validates the response and checks the quoted span against the original. A suggestion cannot execute code or silently replace a draft. A stale edit is discarded.</p>
+<h2>Test the advice as well as the code</h2><p>The first local AI run changed correct phrases such as “could of course” and tried to edit parts of email addresses. Testing both faulty and correct passages exposed those failures. The checker now protects those spans and keeps the offline result available during inference.</p>
+<h2>Results and limits</h2>
+<p>On 264 short development examples, offline checks caught 98 of 112 planted mistakes. Adding local Qwen caught all 112. Neither mode suggested an extra edit in that run. One model response had some output rejected. We used these examples to improve the rules, so the results do not predict accuracy on new writing.</p>
+<p>Both packaged builds passed 38 automated browser tests each. The tests used Chromium and Microsoft Edge with disposable profiles. Signed-in Gmail and Facebook still need manual checks.</p>
+<p>Inspect the <a href="https://github.com/craigmccart/inkwell">source, test fixtures and release evidence</a> for the measured results and remaining limits.</p>
+</main>
+<footer>
+  <span>Inkwell · 0.3.0 beta</span>
+  <nav aria-label="Footer"><a href="compatibility.html">Compatibility</a><a href="support.html">Help</a><a href="https://github.com/craigmccart/inkwell">GitHub</a><a href="assets/THIRD_PARTY_NOTICES.txt">Licences</a></nav>
+</footer>
+</body>
+</html>

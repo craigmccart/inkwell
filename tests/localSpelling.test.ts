@@ -33,7 +33,7 @@ async function check(
   settings: Settings,
   modelIssues: Array<Record<string, unknown>> = [],
 ): Promise<IssueDto[]> {
-  mocks.loadSettings.mockResolvedValue(settings);
+  mocks.loadSettings.mockResolvedValue({ ...settings, checkingMode: 'ai-assisted' });
   mocks.complete.mockResolvedValue({ text: JSON.stringify({ issues: modelIssues }) });
 
   const responses: PortResponse[] = [];
@@ -84,7 +84,7 @@ describe('deterministic local spelling', () => {
   });
 
   it('still returns deterministic spelling when the contextual model is unavailable', async () => {
-    mocks.loadSettings.mockResolvedValue(DEFAULT_SETTINGS);
+    mocks.loadSettings.mockResolvedValue({ ...DEFAULT_SETTINGS, checkingMode: 'ai-assisted' });
     mocks.complete.mockRejectedValue(new ProviderError('network', 'Local model unavailable.'));
     const responses: PortResponse[] = [];
     const service = new CheckService(() => undefined);

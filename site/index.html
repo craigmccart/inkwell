@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Try Inkwell, a private writing assistant with offline English proofreading and optional local AI.">
+  <title>Write freely | Inkwell</title>
+  <link rel="icon" href="assets/brand-mark.svg">
+  <link rel="stylesheet" href="style.css">
+  <script src="demo.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+  <a class="wordmark" href="index.html"><img src="assets/brand-mark.svg" width="36" height="36" alt="">Inkwell</a>
+  <nav aria-label="Main"><a href="index.html#try">Try it</a><a href="security.html">Security</a><a href="privacy.html">Privacy</a><a class="install" href="help.html#install">Get Inkwell <span aria-hidden="true">↗</span></a></nav>
+</header>
+<main id="main">
+<section class="hero">
+  <div class="pitch">
+    <p class="eyebrow"><span class="dot"></span> Private writing assistant</p>
+    <h1>Write freely.<br><em>Stay you.</em></h1>
+    <p class="intro">Catch mistakes as you write. Keep your words on your computer, even when you ask AI for a second opinion.</p>
+    <div class="actions"><a class="button" href="help.html#install">Get the extension <span aria-hidden="true">↗</span></a><a href="security.html">How it stays private</a></div>
+    <p class="fine">Chrome and Edge · Free and open source</p>
+  </div>
+  <div id="try" class="demo" data-inkwell-disable>
+    <div class="demo-top">
+      <strong><img src="assets/brand-mark.svg" width="24" height="24" alt="">Try Inkwell</strong>
+      <button id="reset">↻ &nbsp;Reset example</button>
+    </div>
+    <div class="writing">
+      <div id="highlights" aria-hidden="true"></div>
+      <textarea aria-label="Try typing your own text" spellcheck="false" autocapitalize="off" autocomplete="off" maxlength="2500" id="sample" placeholder="Type a few sentences…">Hi Sam,
+
+Did you recieve the invite? We could of picked a better day for a picnic.
+
+See you on Friday!</textarea>
+    </div>
+    <div class="review">
+      <div class="row"><span id="status" role="status">Loading the dictionary…</span><button id="undo" disabled>↶ Undo</button></div>
+      <div id="proposal" hidden>
+        <div class="change"><del id="before"></del> <span aria-hidden="true">→</span> <b id="after"></b></div>
+        <p><strong id="category"></strong> · <span id="reason"></span></p>
+        <div class="row"><button class="button" id="accept">Accept</button><button id="dismiss">Dismiss</button><button id="next">Next →</button></div>
+      </div>
+      <div id="clear" hidden><strong>No more suggestions.</strong><p>Try a different sentence or reset the example.</p></div>
+    </div>
+    <noscript>Enable JavaScript to try the offline checker.</noscript>
+  </div>
+  <p class="caption">Type here to try UK English checks. This demo uses no AI and saves no drafts.</p>
+</section>
+<section class="feature">
+  <div><p class="eyebrow">My Inkwell</p><h2>Give the draft some room.</h2>
+    <p>Write a longer piece, import a document or work through suggestions one at a time. Headings, formatting and local backups come built in.</p>
+    <a href="help.html#documents">Explore the editor →</a>
+  </div>
+  <img src="assets/screenshot-writing-workspace-1280x800.png" width="1280" height="800" alt="My Inkwell editor with underlined text and a correction panel" loading="lazy">
+</section>
+<section class="feature closing">
+  <h2>A second opinion, on your terms.</h2>
+  <div><p>Offline dictionaries and rules handle everyday slips. Connect a local Ollama model for context, a shorter version or a different tone. You decide what to change.</p>
+  <a href="security.html">Read the security case study →</a></div>
+</section>
+</main>
+<footer>
+  <span>Inkwell · 0.3.0 beta</span>
+  <nav aria-label="Footer"><a href="compatibility.html">Compatibility</a><a href="support.html">Help</a><a href="https://github.com/craigmccart/inkwell">GitHub</a><a href="assets/THIRD_PARTY_NOTICES.txt">Licences</a></nav>
+</footer>
+</body>
+</html>

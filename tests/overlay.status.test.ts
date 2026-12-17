@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { destroyOverlayHost, getOverlayHost } from '../lib/content/overlay/host';
 import { OverlayStatus } from '../lib/content/overlay/status';
 
@@ -34,6 +34,31 @@ describe('overlay check status announcements', () => {
 
     status.announce({ state: 'checked', issueCount: 2 });
     expect(host.statusLayer.textContent).toBe('Check complete. 2 suggestions.');
+  });
+
+  it('launches review and preserves the focused button as the field moves', () => {
+    const host = getOverlayHost();
+    const review = vi.fn();
+    const returnToField = vi.fn();
+    const status = new OverlayStatus(host, review, returnToField);
+    const update = { state: 'checked' as const, issueCount: 2 };
+    status.announce(update, { left: 40, top: 60, width: 240, height: 80 });
+    const button = host.statusLayer.querySelector('button')!;
+    button.focus();
+    button.click();
+    expect(review).toHaveBeenCalledOnce();
+    status.announce(update, { left: 40, top: 160, width: 240, height: 80 });
+    expect(host.root.activeElement).toBe(button);
+    expect(host.statusLayer.style.top).toBe('246px');
+    status.reposition({ left: 40, top: -200, width: 240, height: 80 });
+    expect(host.statusLayer.hidden).toBe(true);
+    status.reposition({ left: 40, top: 60, width: 240, height: 80 });
+    expect(host.statusLayer.hidden).toBe(false);
+    status.announce({ state: 'checked', issueCount: 1 });
+    expect(host.root.activeElement).toBe(button);
+    status.announce({ state: 'checked', issueCount: 0 });
+    expect(returnToField).toHaveBeenCalledOnce();
+    expect(host.statusLayer.querySelector('button')).toBeNull();
   });
 
   it('announces partial checks without claiming the text is clear', () => {

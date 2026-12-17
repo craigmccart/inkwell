@@ -21,7 +21,7 @@ async function loadOptions(preconsented = false) {
   chrome.runtime.sendMessage = sendMessage as typeof chrome.runtime.sendMessage;
   await import('../entrypoints/options/main');
   await vi.waitFor(() => {
-    expect((document.getElementById('provider') as HTMLSelectElement).value).toBe('ollama');
+    expect(document.getElementById('settings-form')?.getAttribute('aria-busy')).toBe('false');
   });
   return { ...chromeMock, request, sendMessage };
 }
@@ -38,6 +38,14 @@ describe('options privacy consent', () => {
     document.documentElement.innerHTML = '';
   });
 
+  it('preserves fresh non-form preferences when an older options tab saves',async()=>{
+    const {store}=await loadOptions(true);
+    store.set('settings',{...store.get('settings'),enabled:false,disabledSites:['private.example'],personalDictionary:['AppSec']});
+    submit();await vi.waitFor(()=>expect(document.getElementById('save-result')?.textContent).toMatch(/offline dictionary and rules are ready/i));
+    expect(store.get('settings')).toEqual(expect.objectContaining({enabled:false,disabledSites:['private.example'],personalDictionary:['AppSec']}));
+    submit();await vi.waitFor(()=>expect(document.getElementById('save-result')?.textContent).toMatch(/offline dictionary and rules are ready/i));
+    expect(store.get('settings').disabledSites).toEqual(['private.example']);
+  });
   it('shows the complete disclosure prominently with an unchecked consent control', async () => {
     await loadOptions();
 
@@ -47,9 +55,9 @@ describe('options privacy consent', () => {
 
     expect(panel).not.toBeNull();
     expect(copy).toMatch(/form text|user-generated text/i);
-    expect(copy).toMatch(/provider you choose|selected provider/i);
-    expect(copy).toMatch(/enable.*site|per-site/i);
-    expect(copy).toMatch(/workspace documents.*sent|sent.*workspace documents/i);
+    expect(copy).toMatch(/local AI/i);
+    expect(copy).toMatch(/cloud features are off/i);
+    expect(copy).toMatch(/Ollama on your computer/i);
     expect(copy).toMatch(/documents and settings.*locally|stored locally/i);
     expect(copy).toMatch(/no account/i);
     expect(copy).toMatch(/no telemetry/i);
@@ -80,12 +88,12 @@ describe('options privacy consent', () => {
     submit();
 
     await vi.waitFor(() => {
-      expect(document.getElementById('save-result')?.textContent).toMatch(/saved and connected/i);
+      expect(document.getElementById('save-result')?.textContent).toMatch(/offline dictionary and rules are ready/i);
     });
     expect(store.get('settings')).toEqual(expect.objectContaining({
       dataConsentVersion: CURRENT_DATA_CONSENT_VERSION,
     }));
-    expect(sendMessage).toHaveBeenCalledWith({ t: 'testConnection' });
+    expect(sendMessage).not.toHaveBeenCalledWith({ t: 'testConnection' });
   });
 
   it('shows an already accepted disclosure as completed on later visits', async () => {

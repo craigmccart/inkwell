@@ -2,13 +2,12 @@ import '../../brand-theme.css';
 import './style.css';
 import { blottySvg, type BlottyMood } from '../../lib/ui/blotty';
 import { sendTyped } from '../../lib/messaging/typed';
-import { providerUsesRemoteEndpoint } from '../../lib/providers/validation';
 import {
   CURRENT_DATA_CONSENT_VERSION,
   PROVIDER_LABELS,
   type Settings,
 } from '../../lib/settings/schema';
-import { canonicaliseSiteHost } from '../../lib/settings/sites';
+import { canonicaliseSiteHost, siteHostListIncludes } from '../../lib/settings/sites';
 import { loadSettings, saveSettings } from '../../lib/settings/store';
 
 const blottyEl = document.getElementById('blotty')!;
@@ -30,6 +29,7 @@ const quickCategories = document.querySelectorAll<HTMLInputElement>('[data-categ
 let currentHost: string | null = null;
 let lastTestFailed = false;
 let currentSettings: Settings | null = null;
+let myInkwellTabId: number | null = null;
 
 function setMood(mood: BlottyMood): void {
   blottyEl.innerHTML = blottySvg(mood, 44); // static SVG, no user data
@@ -40,16 +40,71 @@ function refreshMood(enabled: boolean): void {
 }
 
 async function init(): Promise<void> {
-  const settings = await loadSettings();
+  // Toolbar popups have no tab. Their root needs an intrinsic size before
+  // Chrome can size the action window; ordinary tabs remain responsive.
+  if (!(await chrome.tabs.getCurrent())) {
+    document.documentElement.classList.add('toolbar-popup');
+  }
+  const [settings, tabs] = await Promise.all([
+    loadSettings(),
+    chrome.tabs.query({ active: true, currentWindow: true }).catch(() => []),
+  ]);
   currentSettings = settings;
   const consented = settings.dataConsentVersion >= CURRENT_DATA_CONSENT_VERSION;
+  const tab = tabs[0];
+  try {
+    // Chrome may omit even our own page's URL from tabs.query. Extension
+    // contexts identify our pages without requesting access to browsing history.
+    const contexts = tab?.id != null
+      ? await chrome.runtime.getContexts({ tabIds: [tab.id], contextTypes: ['TAB' as chrome.runtime.ContextType] }).catch(() => [])
+      : [];
+    const currentUrl = new URL(contexts.find(context => context.frameId === 0)?.documentUrl ?? tab?.url ?? '');
+    const editorUrl = new URL(chrome.runtime.getURL('dashboard.html'));
+    // Compare the complete extension host and page, never a title or loose suffix.
+    if (tab?.id != null && currentUrl.protocol === editorUrl.protocol && currentUrl.host === editorUrl.host && currentUrl.pathname === editorUrl.pathname) {
+      myInkwellTabId = tab.id;
+      document.querySelector('.popup')?.classList.add('popup-in-editor');
+      document.getElementById('page-controls')!.hidden = true;
+      document.getElementById('editor-notice')!.hidden = false;
+      document.querySelector('.popup-content')?.setAttribute('aria-label', 'My Inkwell');
+      openWorkspace.title = 'Return to your open My Inkwell tab';
+      if (!consented) {
+        document.getElementById('editor-notice-title')!.textContent = 'Make yourself at home.';
+        document.getElementById('editor-notice-copy')!.textContent = 'Finish the privacy setup in Settings before opening your documents.';
+        document.querySelector<HTMLElement>('.editor-notice-detail')!.hidden = true;
+      } else if (!settings.enabled) {
+        document.getElementById('editor-notice-copy')!.textContent = 'You’re already in My Inkwell. Writing checks are currently paused. Turn them back on in Settings when you’re ready.';
+        document.querySelector<HTMLElement>('.editor-notice-detail')!.hidden = true;
+      }
+      return;
+    }
+  } catch { /* A restricted or unavailable tab keeps the standard popup. */ }
   toggleGlobal.checked = settings.enabled && consented;
   quickStrictness.value = settings.strictness;
   quickDialect.value = settings.dialect;
   quickCategories.forEach((input) => {
     input.checked = settings.categories[input.dataset.category as keyof typeof settings.categories];
   });
-  providerLine.textContent = `${PROVIDER_LABELS[settings.provider.kind]} · ${settings.provider.model}`;
+  const offline = settings.checkingMode === 'offline';
+  providerLine.textContent = offline ? 'Offline dictionary and rules' : `${PROVIDER_LABELS[settings.provider.kind]} / ${settings.provider.model}`;
+  testBtn.hidden = offline;
+  if (offline) {
+    statusHint.textContent = consented ? 'Offline ready. No model connection needed.' : 'Offline checking is ready after privacy setup.';
+    statusHint.hidden = false; statusDot.dataset.state = consented ? 'ok' : 'idle';
+  }
+  if (!offline && consented) {
+    statusHint.textContent = 'Select text and press Alt+Shift+R for rewrites.';
+    statusHint.hidden = false;
+  }
+  const pause = document.getElementById('pause-checks') as HTMLButtonElement;
+  pause.hidden = !settings.enabled || !consented;
+  pause.textContent = settings.pauseUntil > Date.now() ? 'Resume checking' : 'Pause for 15 minutes';
+  pause.onclick = async () => {
+    await updateQuickSettings(fresh => {
+      fresh.pauseUntil = fresh.pauseUntil > Date.now() ? 0 : Date.now() + 900_000;
+    });
+    window.close();
+  };
   refreshMood(settings.enabled);
 
   const state = await sendTyped({ t: 'getTabState' }).catch(() => null);
@@ -63,6 +118,8 @@ async function init(): Promise<void> {
   if (!consented) {
     issueLine.textContent = 'Finish the privacy setup before Inkwell checks any writing.';
     issueLine.hidden = false;
+  } else if (settings.pauseUntil > Date.now()) {
+    issueLine.hidden = false; issueLine.textContent = 'Paused until ' + new Date(settings.pauseUntil).toLocaleTimeString('en-GB', {hour:'2-digit',minute:'2-digit'});
   } else if (state && settings.enabled) {
     if (state.checkPhase === 'error') {
       issueLine.textContent = 'Checker unavailable on this page. Open settings to reconnect.';
@@ -79,61 +136,43 @@ async function init(): Promise<void> {
     } else {
       issueLine.textContent = 'Start typing to check this page.';
     }
+    if (state.checkHint) issueLine.textContent += ` ${state.checkHint}`;
     issueLine.hidden = false;
   }
 }
 
-async function updateQuickSettings(mutator: (settings: Settings) => void): Promise<void> {
-  const settings = currentSettings ?? await loadSettings();
-  mutator(settings);
-  currentSettings = settings;
-  await saveSettings(settings);
+let settingsWriteQueue: Promise<void> = Promise.resolve();
+async function updateQuickSettings(mutator: (settings: Settings) => void | Promise<void>): Promise<void> {
+  const write = settingsWriteQueue.then(async () => {
+    const settings = await loadSettings();
+    await mutator(settings);
+    await saveSettings(settings);
+    currentSettings = settings;
+  });
+  settingsWriteQueue = write.catch(() => undefined);
+  await write;
 }
 
 toggleGlobal.addEventListener('change', () => {
-  void (async () => {
-    const settings = await loadSettings();
-    if (toggleGlobal.checked && settings.dataConsentVersion < CURRENT_DATA_CONSENT_VERSION) {
-      toggleGlobal.checked = false;
-      await chrome.runtime.openOptionsPage();
-      return;
+  const checked = toggleGlobal.checked;
+  void updateQuickSettings(async (settings) => {
+    if (checked && settings.dataConsentVersion < CURRENT_DATA_CONSENT_VERSION) {
+      toggleGlobal.checked = false; await chrome.runtime.openOptionsPage(); return;
     }
-    settings.enabled = toggleGlobal.checked;
-    await saveSettings(settings);
-    currentSettings = settings;
-    refreshMood(settings.enabled);
-  })();
+    settings.enabled = checked; refreshMood(settings.enabled);
+  });
 });
 
 toggleSite.addEventListener('change', () => {
-  void (async () => {
-    if (!currentHost) return;
-    const settings = await loadSettings();
-    const host = canonicaliseSiteHost(currentHost);
-    const disabled = new Set(
-      settings.disabledSites.map(canonicaliseSiteHost).filter(Boolean),
-    );
-    const cloudAllowed = new Set(
-      settings.cloudAllowedSites.map(canonicaliseSiteHost).filter(Boolean),
-    );
-    const usesCloud = providerUsesRemoteEndpoint(
-      settings.provider.kind,
-      settings.provider.baseUrl,
-    );
-    if (toggleSite.checked) {
-      disabled.delete(host);
-      if (usesCloud) cloudAllowed.add(host);
-    } else if (usesCloud) {
-      cloudAllowed.delete(host);
-    } else {
-      disabled.add(host);
-    }
+  if (!currentHost) return;
+  const host = canonicaliseSiteHost(currentHost); const checked = toggleSite.checked;
+  void updateQuickSettings((settings) => {
+    const disabled = new Set(settings.disabledSites.map(canonicaliseSiteHost).filter(Boolean));
+    if (checked) disabled.delete(host); else disabled.add(host);
     settings.disabledSites = [...disabled];
-    settings.cloudAllowedSites = [...cloudAllowed];
-    await saveSettings(settings);
-    currentSettings = settings;
-  })();
+  });
 });
+
 
 quickCategories.forEach((input) => {
   input.addEventListener('change', () => {
@@ -164,6 +203,7 @@ quickDialect.addEventListener('change', () => {
 
 testBtn.addEventListener('click', () => {
   void (async () => {
+    if ((await loadSettings()).checkingMode === 'offline') return;
     testBtn.disabled = true;
     testBtn.textContent = 'Testing…';
     statusDot.dataset.state = 'busy';
@@ -195,8 +235,15 @@ openSettings.addEventListener('click', () => {
 });
 
 openWorkspace.addEventListener('click', () => {
-  void chrome.tabs.create({ url: chrome.runtime.getURL('dashboard.html') });
-  window.close();
+  void (async () => {
+    if (myInkwellTabId !== null) {
+      try { await chrome.tabs.update(myInkwellTabId, { active: true }); }
+      catch { await chrome.tabs.create({ url: chrome.runtime.getURL('dashboard.html') }); }
+    } else {
+      await chrome.tabs.create({ url: chrome.runtime.getURL('dashboard.html') });
+    }
+    window.close();
+  })();
 });
 
 void init();

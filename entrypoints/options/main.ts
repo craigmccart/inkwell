@@ -1,32 +1,24 @@
 import '../../brand-theme.css';
 import './style.css';
+import { bindModelPicker } from '../../lib/ui/modelPicker';
 import { blottySvg } from '../../lib/ui/blotty';
 import { sendTyped } from '../../lib/messaging/typed';
 import {
-  CLOUD_KINDS,
   CURRENT_DATA_CONSENT_VERSION,
   DEFAULT_BASE_URLS,
-  DEFAULT_MODELS,
   DIALECTS,
-  KEY_HELP_URLS,
-  PROVIDER_KINDS,
-  PROVIDER_LABELS,
-  type ProviderKind,
   type Settings,
 } from '../../lib/settings/schema';
 import { parseSiteHostList } from '../../lib/settings/sites';
 import {
   addPersonalDictionaryWord,
   clearPersonalDictionary,
-  hasSecret,
   loadSettings,
   removePersonalDictionaryWord,
-  saveSecret,
   saveSettings,
 } from '../../lib/settings/store';
 import {
   ProviderEndpointError,
-  requestProviderOriginPermission,
   validateProviderEndpoint,
 } from '../../lib/providers/validation';
 
@@ -36,15 +28,16 @@ const consentPanel = document.getElementById('privacy-consent')!;
 const consentTitle = document.getElementById('privacy-consent-title')!;
 const consentCheckbox = document.getElementById('data-consent') as HTMLInputElement;
 const consentState = document.getElementById('consent-state')!;
-const providerSelect = document.getElementById('provider') as HTMLSelectElement;
-const cloudNotice = document.getElementById('cloud-notice')!;
+const modeSelect = document.getElementById('checking-mode') as HTMLSelectElement;
+modeSelect?.addEventListener('change', () => { const details = document.getElementById('ai-setup') as HTMLDetailsElement | null; if (details) details.open = modeSelect.value === 'ai-assisted'; });
+const audienceSelect = document.getElementById('writing-audience') as HTMLSelectElement;
+const purposeSelect = document.getElementById('writing-purpose') as HTMLSelectElement;
 const baseUrlInput = document.getElementById('base-url') as HTMLInputElement;
 const baseUrlHint = document.getElementById('base-url-hint')!;
-const apiKeyField = document.getElementById('api-key-field')!;
-const apiKeyInput = document.getElementById('api-key') as HTMLInputElement;
-const removeKeyBtn = document.getElementById('remove-key') as HTMLButtonElement;
 const modelInput = document.getElementById('model') as HTMLInputElement;
-const modelList = document.getElementById('model-list') as HTMLDataListElement;
+const modelList = document.getElementById('model-list') as HTMLSelectElement;
+const modelPicker = bindModelPicker(modelInput, modelList);
+let modelListGeneration = 0;
 const fetchModelsBtn = document.getElementById('fetch-models') as HTMLButtonElement;
 const modelsHint = document.getElementById('models-hint')!;
 const formalitySelect = document.getElementById('formality') as HTMLSelectElement;
@@ -83,10 +76,6 @@ function extensionOrigin(): string {
   return chrome.runtime.getURL('').replace(/\/$/, '');
 }
 
-function selectedKind(): ProviderKind {
-  const v = providerSelect.value as ProviderKind;
-  return PROVIDER_KINDS.includes(v) ? v : 'ollama';
-}
 
 function selectedDialect(): Settings['dialect'] {
   const checked = form.querySelector<HTMLInputElement>('input[name="dialect"]:checked');
@@ -129,68 +118,15 @@ function showResult(tone: 'ok' | 'error' | 'busy', message: string): void {
   saveResult.hidden = false;
 }
 
-async function refreshKeyUi(): Promise<void> {
-  const kind = selectedKind();
-  apiKeyField.hidden = kind === 'ollama';
-  let remoteCustomEndpoint = false;
-  try {
-    remoteCustomEndpoint = !validateProviderEndpoint(
-      kind,
-      baseUrlInput.value || DEFAULT_BASE_URLS[kind],
-    ).isLoopback;
-  } catch {
-    // The submit path supplies the actionable validation error.
-  }
-  cloudNotice.hidden = !CLOUD_KINDS.includes(kind) && !remoteCustomEndpoint;
-  const keyHelp = document.getElementById('key-help')!;
-  const keyHelpLink = document.getElementById('key-help-link') as HTMLAnchorElement;
-  const helpUrl = KEY_HELP_URLS[kind];
-  if (helpUrl) {
-    keyHelpLink.href = helpUrl;
-    keyHelpLink.textContent = `Create a free ${PROVIDER_LABELS[kind]} key ↗`;
-    keyHelp.hidden = false;
-  } else {
-    keyHelp.hidden = true;
-  }
-  const saved = await hasSecret(kind);
-  apiKeyInput.placeholder = saved ? 'Saved — leave blank to keep it' : 'Paste your key';
-  removeKeyBtn.hidden = !saved;
+function privateSetup(origin: string): string {
+  return [
+    '$env:OLLAMA_NO_CLOUD = "1"',
+    '$env:OLLAMA_HOST = "127.0.0.1:11439"',
+    '$env:OLLAMA_ORIGINS = "' + origin + '"',
+    'ollama serve',
+  ].join('\n');
 }
 
-function onProviderChange(previousKind: ProviderKind): void {
-  const kind = selectedKind();
-  const value = baseUrlInput.value.trim().replace(/\/+$/, '');
-  const hasFixedEndpoint = CLOUD_KINDS.includes(kind);
-  baseUrlInput.readOnly = hasFixedEndpoint;
-  if (hasFixedEndpoint) {
-    // Cloud providers have one official endpoint — never carry over a local
-    // or custom address when switching to them.
-    baseUrlInput.value = DEFAULT_BASE_URLS[kind];
-  } else if (value === '' || value === DEFAULT_BASE_URLS[previousKind]) {
-    baseUrlInput.value = DEFAULT_BASE_URLS[kind];
-  }
-  // Follow the same rule for the model: only replace it if the user hadn't
-  // customised it for the previous provider.
-  const model = modelInput.value.trim();
-  if (model === '' || model === DEFAULT_MODELS[previousKind]) {
-    modelInput.value = DEFAULT_MODELS[kind];
-  }
-  baseUrlHint.textContent =
-    kind === 'ollama'
-      ? `Default Ollama address. Allow only this extension origin: OLLAMA_ORIGINS=${extensionOrigin()}. Do not use a wildcard.`
-      : kind === 'openai-compat'
-        ? 'Default LM Studio address. Edit it for any OpenAI-compatible custom server. Enable CORS in LM Studio.'
-        : 'Official API address is fixed for this provider. To use a custom server, choose LM Studio / OpenAI-compatible.';
-  modelList.replaceChildren();
-  modelsHint.hidden = true;
-  void refreshKeyUi();
-}
-
-/**
- * Validates and saves the form. Returns true on success. Kept synchronous up
- * to the optional permission request — chrome.permissions.request must run
- * inside the user-gesture context.
- */
 async function persist(): Promise<boolean> {
   const alreadyAccepted = current.dataConsentVersion >= CURRENT_DATA_CONSENT_VERSION;
   if (!alreadyAccepted && !consentCheckbox.checked) {
@@ -209,10 +145,10 @@ async function persist(): Promise<boolean> {
     return false;
   }
 
-  const kind = selectedKind();
+  const kind = 'ollama';
   let endpoint: ReturnType<typeof validateProviderEndpoint>;
   try {
-    endpoint = validateProviderEndpoint(kind, baseUrlInput.value || DEFAULT_BASE_URLS[kind]);
+    endpoint = validateProviderEndpoint(kind, modeSelect?.value === 'offline' ? DEFAULT_BASE_URLS[kind] : baseUrlInput.value || DEFAULT_BASE_URLS[kind]);
   } catch (err) {
     showResult(
       'error',
@@ -221,25 +157,16 @@ async function persist(): Promise<boolean> {
     return false;
   }
 
-  if (endpoint.requiresPermission) {
-    // This is deliberately the first await in the submit path. Chrome requires
-    // optional permission requests to remain inside the user's click gesture.
-    const granted = await requestProviderOriginPermission(endpoint);
-    if (!granted) {
-      showResult(
-        'error',
-        `Permission for ${endpoint.origin} was declined, so Inkwell can’t reach it. Nothing was saved.`,
-      );
-      return false;
-    }
-  }
-
+  const fresh=await loadSettings();
+  const blocklistEdited=JSON.stringify(blocklist.hosts)!==JSON.stringify(current.disabledSites);
   const settings: Settings = {
-    ...current,
+    ...fresh,
+    checkingMode: modeSelect?.value === 'ai-assisted' ? 'ai-assisted' : 'offline',
+    writingGoals: { audience: (audienceSelect?.value || 'general') as Settings['writingGoals']['audience'], purpose: (purposeSelect?.value || 'inform') as Settings['writingGoals']['purpose'], formality: formalitySelect.value as Settings['formality'] },
     dataConsentVersion: consentCheckbox.checked
       ? CURRENT_DATA_CONSENT_VERSION
-      : current.dataConsentVersion,
-    provider: {
+      : fresh.dataConsentVersion,
+    provider: modeSelect?.value === 'offline' ? fresh.provider : {
       kind,
       baseUrl: endpoint.baseUrl,
       model: modelInput.value.trim() || current.provider.model,
@@ -253,19 +180,14 @@ async function persist(): Promise<boolean> {
       punctuation: categoryBoxes.punctuation.checked,
       style: categoryBoxes.style.checked,
     },
-    disabledSites: blocklist.hosts,
+    disabledSites: blocklistEdited ? blocklist.hosts : fresh.disabledSites,
   };
 
   await saveSettings(settings);
   current = settings;
+  blocklistArea.value=settings.disabledSites.join('\n');
   updateConsentUi(current.dataConsentVersion >= CURRENT_DATA_CONSENT_VERSION);
 
-  const key = apiKeyInput.value.trim();
-  if (key) {
-    await saveSecret(kind, key);
-    apiKeyInput.value = '';
-  }
-  await refreshKeyUi();
   return true;
 }
 
@@ -274,7 +196,9 @@ form.addEventListener('submit', (e) => {
   void (async () => {
     saveBtn.disabled = true;
     const saved = await persist();
-    if (saved) {
+    if (saved && current.checkingMode === 'offline') {
+      showResult('ok', 'Saved. Offline dictionary and rules are ready. No connection was made.');
+    } else if (saved) {
       showResult('busy', 'Saved. Testing the connection…');
       const result = await sendTyped({ t: 'testConnection' }).catch(() => ({
         ok: false as const,
@@ -290,54 +214,40 @@ form.addEventListener('submit', (e) => {
 
 fetchModelsBtn.addEventListener('click', () => {
   void (async () => {
+    if (modeSelect?.value === 'offline') { modelsHint.hidden = false; modelsHint.textContent = 'Select AI-assisted mode before connecting to a model provider.'; return; }
+    const generation = modelListGeneration;
+    modelPicker.reset();
     fetchModelsBtn.disabled = true;
     modelsHint.textContent = 'Fetching…';
     modelsHint.hidden = false;
-    const saved = await persist();
-    if (!saved) {
+    if (!consentCheckbox.checked && current.dataConsentVersion < CURRENT_DATA_CONSENT_VERSION) {
+      modelsHint.textContent = 'Read the privacy notice and tick the box before connecting.';
       fetchModelsBtn.disabled = false;
-      modelsHint.hidden = true;
+      consentCheckbox.focus();
       return;
     }
-    const result = await sendTyped({ t: 'listModels' }).catch(() => ({
+    const setupUrl = baseUrlInput.value.trim() || DEFAULT_BASE_URLS.ollama;
+    const result = await sendTyped({ t: 'listModels', setupUrl }).catch(() => ({
       ok: false as const,
       code: 'network' as const,
       hint: 'Could not reach the background service.',
     }));
     fetchModelsBtn.disabled = false;
+    if (generation !== modelListGeneration) return;
     if (!result.ok) {
       modelsHint.textContent = result.hint;
       return;
     }
-    modelList.replaceChildren(
-      ...result.models.map((m) => {
-        const opt = document.createElement('option');
-        opt.value = m;
-        return opt;
-      }),
-    );
+    modelPicker.showModels(result.models);
     modelsHint.textContent =
       result.models.length > 0
-        ? `${result.models.length} model${result.models.length === 1 ? '' : 's'} available — start typing in the model box to pick one.`
+        ? `${result.models.length} model${result.models.length === 1 ? '' : 's'} available. Choose one from the Model dropdown, then save.`
         : 'The server responded but listed no models.';
   })();
 });
 
-removeKeyBtn.addEventListener('click', () => {
-  void (async () => {
-    await saveSecret(selectedKind(), null);
-    await refreshKeyUi();
-    showResult('ok', 'API key removed from this device.');
-  })();
-});
-
-providerSelect.addEventListener('change', () => {
-  onProviderChange(current.provider.kind);
-  // remember the visible kind so switching back and forth behaves
-  current = { ...current, provider: { ...current.provider, kind: selectedKind() } };
-});
-
-baseUrlInput.addEventListener('input', () => void refreshKeyUi());
+baseUrlInput.addEventListener('input', () => { modelPicker.reset(); modelListGeneration++; modelsHint.hidden = true; });
+modeSelect?.addEventListener('change', () => { modelPicker.reset(); modelListGeneration++; modelsHint.hidden = true; });
 
 dictionaryAdd.addEventListener('click', () => {
   void (async () => {
@@ -392,14 +302,16 @@ async function init(): Promise<void> {
   if (!accepted) {
     requestAnimationFrame(() => consentTitle.focus());
   }
-  providerSelect.value = current.provider.kind;
+  if (modeSelect) modeSelect.value = current.checkingMode;
+  if (audienceSelect) audienceSelect.value = current.writingGoals.audience;
+  if (purposeSelect) purposeSelect.value = current.writingGoals.purpose;
   baseUrlInput.value = current.provider.baseUrl;
   modelInput.value = current.provider.model;
   const dialectRadio = form.querySelector<HTMLInputElement>(
     `input[name="dialect"][value="${current.dialect}"]`,
   );
   if (dialectRadio) dialectRadio.checked = true;
-  formalitySelect.value = current.formality;
+  formalitySelect.value = current.writingGoals.formality;
   strictnessSelect.value = current.strictness;
   categoryBoxes.spelling.checked = current.categories.spelling;
   categoryBoxes.grammar.checked = current.categories.grammar;
@@ -407,7 +319,16 @@ async function init(): Promise<void> {
   categoryBoxes.style.checked = current.categories.style;
   blocklistArea.value = current.disabledSites.join('\n');
   renderDictionary();
-  onProviderChange(current.provider.kind);
+  modelPicker.reset();
+  baseUrlHint.textContent = 'Allow only this extension with OLLAMA_ORIGINS=' + extensionOrigin();
+  document.getElementById('private-setup')!.textContent = privateSetup(extensionOrigin());
+  const controls=document.getElementById('settings-controls') as HTMLFieldSetElement|null;if(controls)controls.disabled=false;
+  form.setAttribute('aria-busy','false');
 }
 
-void init();
+void init().catch(()=>{form.setAttribute('aria-busy','false');showResult('error','Could not load your settings. Reload this page to try again.');});
+
+document.getElementById('private-address')?.addEventListener('click', () => {
+  baseUrlInput.value = 'http://127.0.0.1:11439';
+  baseUrlInput.dispatchEvent(new Event('input'));
+});

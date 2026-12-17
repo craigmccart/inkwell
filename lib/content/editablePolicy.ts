@@ -103,10 +103,20 @@ function hasSensitiveHint(element: Element): boolean {
 function isExcludedByAncestor(element: Element): boolean {
   let spellcheckResolved = false;
   for (const ancestor of composedAncestors(element)) {
+    if (ancestor.matches('search, [role=search], [role=searchbox]')) return true;
     if (ancestor.hasAttribute('data-inkwell-disable')) return true;
     if (!spellcheckResolved) {
       const spellcheck = ancestor.getAttribute('spellcheck')?.toLowerCase();
-      if (spellcheck === 'false') return true;
+      if (spellcheck === 'false') {
+        // Lexical prose editors (including Facebook) disable the browser's
+        // native spellchecker. Their editable textbox still supports Inkwell.
+        // Keep this exception on the host itself, never on arbitrary fields.
+        const lexicalTextbox = ancestor.matches(
+          '[data-lexical-editor="true"][role="textbox"][contenteditable="true"]',
+        );
+        if (!lexicalTextbox) return true;
+        spellcheckResolved = true;
+      }
       if (spellcheck === 'true' || spellcheck === '') spellcheckResolved = true;
     }
     if (ancestor.tagName === 'CODE' || ancestor.tagName === 'PRE') return true;
@@ -150,7 +160,7 @@ export function resolveEditable(raw: EventTarget | null): FieldTarget | null {
 
   if (raw instanceof HTMLInputElement) {
     // Only plain text-ish inputs, never password, email, number, or similar.
-    if (raw.type !== 'text' && raw.type !== 'search') return null;
+    if (raw.type !== 'text') return null;
     if (raw.readOnly || raw.disabled || hasSensitiveAutocomplete(raw)) return null;
     return { kind: 'input', el: raw };
   }

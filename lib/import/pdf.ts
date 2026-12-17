@@ -5,6 +5,7 @@
 // and isEvalSupported is off because the extension CSP forbids eval.
 
 import { PdfError } from './pdfError';
+import { ReaderUnavailableError, isReaderModuleError } from './readerError';
 export { PdfError } from './pdfError';
 
 const MAX_PAGES = 200;
@@ -50,7 +51,8 @@ export async function extractPdfText(
   onProgress?: (page: number, total: number) => void,
 ): Promise<string> {
   const pdfjs = await loadPdfjs().catch(() => {
-    throw new PdfError('Inkwell couldn’t load its PDF reader.');
+    pdfjsPromise = null;
+    throw new ReaderUnavailableError();
   });
 
   // pdf.js 6 no longer uses eval, so the extension CSP is satisfied by
@@ -69,6 +71,7 @@ export async function extractPdfText(
   try {
     doc = await loadingTask.promise;
   } catch (err) {
+    if (isReaderModuleError(err)) throw new ReaderUnavailableError();
     const message = err instanceof Error ? err.message : '';
     if (/password/i.test(message)) {
       throw new PdfError('That PDF is password protected, so Inkwell can’t read it.');

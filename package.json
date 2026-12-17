@@ -1,8 +1,8 @@
 {
   "name": "inkwell",
-  "description": "Grammar and spelling assistant powered by your own local or cloud LLM",
+  "description": "Offline proofreading and optional local AI with Ollama for Chrome and Edge",
   "private": true,
-  "version": "0.1.1",
+  "version": "0.3.0",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
@@ -17,24 +17,34 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run --maxWorkers=4",
     "test:e2e": "playwright test",
-    "test:e2e:install": "playwright install chromium"
+    "test:e2e:install": "playwright install chromium",
+    "test:site": "node scripts/test-site.mjs",
+    "build:site": "node scripts/build-site.mjs",
+    "notices": "node scripts/generate-third-party-notices.mjs",
+    "test:models": "node scripts/run-model-tests.mjs",
+    "test:benchmark": "node scripts/run-model-tests.mjs --benchmark"
   },
   "dependencies": {
+    "@tiptap/core": "^3.31.3",
+    "@tiptap/markdown": "^3.31.3",
+    "@tiptap/pm": "^3.31.3",
+    "@tiptap/starter-kit": "^3.31.3",
     "dictionary-en": "^4.0.0",
     "dictionary-en-au": "^3.0.0",
     "dictionary-en-ca": "^3.0.0",
     "dictionary-en-gb": "^3.0.0",
     "nspell": "^2.1.5",
     "pdfjs-dist": "^6.2.108",
-    "zod": "^3.24.0"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@playwright/test": "1.61.1",
     "@types/chrome": "^0.0.280",
-    "happy-dom": "^20.10.6",
+    "happy-dom": "^21.0.4",
     "typescript": "~5.8.3",
-    "vitest": "^4.1.10",
-    "wxt": "0.21.2"
+    "vitest": "5.1.2",
+    "wxt": "0.21.2",
+    "esbuild": "^0.28.1"
   },
   "overrides": {
     "esbuild": "^0.28.1",

@@ -2,7 +2,7 @@
 <html lang="en-GB">
   <head>
     <meta charset="utf-8" />
-    <title>Inkwell — Your Writing Assistant</title>
+    <title>My Inkwell</title>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
   </head>
   <body>
@@ -24,7 +24,7 @@
             Open privacy setup
           </button>
           <p id="setup-required-status" role="status">
-            Complete setup in the extension settings. This workspace will unlock afterwards.
+            Complete setup in the extension settings. My Inkwell will unlock afterwards.
           </p>
         </div>
       </section>
@@ -33,27 +33,32 @@
     <div id="dashboard-shell" class="app-shell" hidden>
 
       <!-- ═══ SIDEBAR ═══ -->
-      <aside class="sidebar" role="navigation" aria-label="Primary navigation">
+      <aside id="document-sidebar" class="sidebar" role="navigation" aria-label="Primary navigation">
         <div class="sidebar-header">
+          <img class="brand-symbol" src="/brand-mark.svg" width="36" height="36" alt="" />
           <div id="blotty-sidebar" class="blotty-small" aria-hidden="true"></div>
-          <span class="sidebar-wordmark">Inkwell</span>
+          <span class="sidebar-wordmark">My Inkwell</span>
+          <button id="btn-sidebar-toggle" class="sidebar-toggle" type="button" aria-label="Collapse document sidebar" aria-controls="sidebar-content" aria-expanded="true" title="Toggle document sidebar (Ctrl+\)">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2.5" y="3" width="15" height="14" rx="2"/><path d="M7.5 3v14M5 7h.1M5 10h.1"/></svg>
+          </button>
         </div>
 
+        <div id="sidebar-content" class="sidebar-content">
         <nav class="sidebar-nav">
-          <button id="nav-active-docs" class="nav-item active" aria-current="page">
+          <button id="nav-active-docs" class="nav-item active" aria-current="page" aria-label="Docs" title="Docs">
             <svg class="nav-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
               <path d="M4 4h12v12H4V4z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
               <path d="M7 8h6M7 11h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
             </svg>
             <span>Docs</span>
           </button>
-          <button id="nav-trash" class="nav-item">
+          <button id="nav-trash" class="nav-item" aria-label="Trash" title="Trash">
             <svg class="nav-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
               <path d="M7 4h6M5 7h10l-1 10H6L5 7z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
             <span>Trash</span>
           </button>
-          <button id="nav-settings" class="nav-item">
+          <button id="nav-settings" class="nav-item" aria-label="Settings" title="Settings">
             <svg class="nav-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
               <circle cx="10" cy="10" r="3" stroke="currentColor" stroke-width="1.5"/>
               <path d="M10 2v2M10 16v2M2 10h2M16 10h2M4.22 4.22l1.42 1.42M14.36 14.36l1.42 1.42M4.22 15.78l1.42-1.42M14.36 5.64l1.42-1.42" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
@@ -71,13 +76,27 @@
           </button>
         </div>
 
+        <section class="sidebar-documents" aria-labelledby="sidebar-documents-title">
+          <div class="sidebar-section-heading"><h2 id="sidebar-documents-title">Recent documents</h2><button id="btn-sidebar-new-doc" class="sidebar-toggle" type="button" aria-label="New document" title="New document">+</button></div>
+          <div id="sidebar-document-list" class="sidebar-document-list"></div>
+          <p id="sidebar-documents-empty" class="sidebar-hint">Your drafts will appear here.</p>
+          <button id="btn-sidebar-all-docs" class="sidebar-all-docs" type="button">All documents</button>
+        </section>
+        <section id="sidebar-outline" class="sidebar-outline" aria-labelledby="sidebar-outline-title" hidden>
+          <h2 id="sidebar-outline-title">In this document</h2>
+          <div id="sidebar-heading-list" class="sidebar-heading-list"></div>
+          <p id="sidebar-outline-empty" class="sidebar-hint">Add headings to navigate your draft.</p>
+        </section>
+        </div>
         <div class="sidebar-footer">
-          <span class="sidebar-version">v0.1 · Your model, your words</span>
+          <span class="sidebar-version">Private by design</span>
         </div>
       </aside>
+      <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
 
       <!-- ═══ MAIN AREA ═══ -->
       <div class="main-area">
+        <p id="import-status" class="import-status" role="status" hidden></p>
 
         <!-- ── DOCS HUB ──
              document-list and trash-list live together here.
@@ -114,11 +133,10 @@
             </div>
           </header>
 
-          <p id="import-status" class="import-status" role="status" hidden></p>
 
           <!-- Active docs list -->
           <div class="document-index-heading">
-            <p class="eyebrow">Private workspace</p>
+            <p class="eyebrow">A little room for your words</p>
             <h2 id="recent-writing-heading">Recent writing</h2>
           </div>
           <div id="document-list" class="doc-grid" role="list" aria-label="Documents"></div>
@@ -140,48 +158,24 @@
           </div>
 
           <!-- Settings view -->
-          <div id="settings-view" class="settings-body" style="display:none">
-            <div class="settings-card">
-              <h2 class="settings-section-title">AI Provider</h2>
-              <p class="settings-card-intro">Run a private model on your own machine, or bring an API key from a cloud provider.</p>
+          <div id="settings-view" class="settings-body" style="display:none"><section class="settings-card"><h2>How Inkwell checks</h2><label for="settings-checking-mode">Checking mode</label><select id="settings-checking-mode" class="settings-input"><option value="offline">Offline spelling and grammar</option><option value="ai-assisted">AI-assisted review</option></select><p class="settings-hint">Offline checking needs no account or model. Optional AI adds contextual review and writing tools.</p></section>
+            <div class="settings-card" id="settings-provider-card">
+              <h2 class="settings-section-title">Local AI with Ollama</h2>
+              <p class="settings-card-intro">Choose an installed model. For the server address and private setup, open <button type="button" id="local-setup" class="btn-ghost">Ollama settings</button>.</p>
               <div class="settings-field">
-                <label class="settings-label" for="settings-provider-kind">Provider</label>
-                <select id="settings-provider-kind" class="settings-select">
-                  <optgroup label="On this device — private, free">
-                    <option value="ollama">Ollama (local)</option>
-                    <option value="openai-compat">LM Studio / OpenAI-compatible</option>
-                  </optgroup>
-                  <optgroup label="Cloud — bring your own API key">
-                    <option value="openrouter">OpenRouter (many models, free options)</option>
-                    <option value="gemini">Google Gemini (generous free tier)</option>
-                    <option value="openai">OpenAI</option>
-                    <option value="anthropic">Anthropic</option>
-                  </optgroup>
-                </select>
-                <p class="settings-hint" id="settings-cloud-notice" hidden>
-                  Workspace text is sent to this provider when Inkwell checks it. Website fields still need per-site approval.
-                </p>
-              </div>
-              <div class="settings-field" id="settings-api-key-field" hidden>
-                <label class="settings-label" for="settings-api-key">API key</label>
+                <label class="settings-label" for="settings-model-list">Model</label>
                 <div class="settings-key-row">
-                  <input type="password" id="settings-api-key" class="settings-input" autocomplete="off" spellcheck="false" placeholder="Paste your key" />
-                  <button id="settings-remove-key" class="btn-ghost btn-sm" type="button" hidden>Remove</button>
-                </div>
-                <p class="settings-hint">Stored only on this device, never synced, never logged.</p>
-                <p class="settings-hint" id="settings-key-help" hidden><a id="settings-key-help-link" href="#" target="_blank" rel="noreferrer noopener"></a></p>
-              </div>
-              <div class="settings-field">
-                <label class="settings-label" for="settings-provider-model">Model</label>
-                <div class="settings-key-row">
-                  <input type="text" id="settings-provider-model" class="settings-input" list="settings-model-list" spellcheck="false" autocomplete="off" value="qwen2.5:7b-instruct" />
+                  <select id="settings-model-list" class="settings-input"><option value="">Fetch models to see available choices</option></select>
                   <button id="settings-fetch-models" class="btn-ghost btn-sm" type="button">Fetch models</button>
                 </div>
-                <datalist id="settings-model-list"></datalist>
+                <details class="manual-model"><summary>Enter a model ID manually</summary>
+                  <label class="settings-label" for="settings-provider-model">Model ID</label>
+                  <input type="text" id="settings-provider-model" class="settings-input" spellcheck="false" autocomplete="off" value="qwen2.5:7b-instruct" />
+                </details>
               </div>
               <div class="settings-field">
                 <button id="settings-test-btn" class="btn-ghost btn-sm" type="button">Test connection</button>
-                <p class="settings-hint" id="settings-status" role="status"></p>
+
               </div>
             </div>
             <div class="settings-card">
@@ -221,7 +215,8 @@
                 <p class="settings-hint" id="sync-status" role="status"></p>
               </div>
             </div>
-            <button id="settings-save-btn" class="btn-primary">Save settings</button>
+            <section class="settings-card"><h2>Backup and recovery</h2><p>Download your documents and preferences. Restoring adds copies and keeps your existing documents.</p><button id="btn-backup" class="btn-ghost">Download backup</button><button id="btn-restore-backup" class="btn-ghost">Restore backup</button><input id="backup-file" type="file" accept="application/json,.json" hidden/><button id="btn-recover-drafts" class="btn-ghost">Recover unsaved drafts</button><p id="backup-status" role="status"></p></section>
+            <p class="settings-hint" id="settings-status" role="status"></p><button id="settings-save-btn" class="btn-primary">Save settings</button>
             <section class="settings-card settings-handoff" aria-labelledby="settings-handoff-title">
               <p class="eyebrow">More options</p>
               <h2 id="settings-handoff-title" class="settings-section-title">Advanced settings</h2>
@@ -237,12 +232,15 @@
           <!-- Editor panel -->
           <div class="editor-panel">
             <div class="editor-topbar">
+              <div class="editor-navigation-actions">
+              <button id="btn-editor-sidebar" class="sidebar-toggle" type="button" aria-label="Collapse document sidebar" aria-controls="sidebar-content" aria-expanded="true" title="Toggle document sidebar (Ctrl+\)"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2.5" y="3" width="15" height="14" rx="2"/><path d="M7.5 3v14M5 7h.1M5 10h.1"/></svg></button>
               <button id="btn-back-to-docs" class="btn-back" aria-label="Back to documents">
                 <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
                   <path d="M9.5 3.5L5 8l4.5 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
                 </svg>
                 Docs
               </button>
+              </div>
               <input type="text" id="editor-title" class="editor-title-input" placeholder="Untitled document" aria-label="Document title" />
               <div class="editor-topbar-right">
                 <span id="word-count" class="topbar-stat">0 words</span>
@@ -259,6 +257,7 @@
                     <button class="export-option" data-format="docx" role="menuitem">Word (.docx)</button>
                     <button class="export-option" data-format="md" role="menuitem">Markdown (.md)</button>
                     <button class="export-option" data-format="txt" role="menuitem">Plain text (.txt)</button>
+                    <p class="export-brand-note">PDF and Word include a small Inkwell footer.</p>
                   </div>
                 </div>
                 <button id="btn-delete-doc" class="btn-ghost btn-danger btn-sm" aria-label="Move to trash">
@@ -271,30 +270,42 @@
             </div>
 
             <div class="formatting-bar" role="toolbar" aria-label="Formatting">
-              <button id="btn-bold" class="fmt-btn" title="Bold" aria-label="Bold">
-                <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><text x="2" y="13" font-weight="900" font-size="13" font-family="serif">B</text></svg>
-              </button>
-              <button id="btn-italic" class="fmt-btn" title="Italic" aria-label="Italic">
-                <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><text x="4" y="13" font-style="italic" font-size="13" font-family="serif">I</text></svg>
-              </button>
-              <button id="btn-underline" class="fmt-btn" title="Underline" aria-label="Underline">
-                <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                  <text x="2.5" y="11" font-size="11" font-family="serif">U</text>
-                  <line x1="2" y1="14" x2="14" y2="14" stroke="currentColor" stroke-width="1.5"/>
-                </svg>
-              </button>
-              <div class="fmt-separator" aria-hidden="true"></div>
-              <span class="fmt-label">Markdown supported</span>
+              <button id="btn-selection-rewrite" class="fmt-btn" type="button" title="Rewrite selection (Alt+Shift+R)" aria-label="Rewrite with AI" disabled>Rewrite</button>
+              <button id="btn-bold"  class="fmt-btn" title="Bold (Ctrl+B)" aria-label="Bold"><strong>B</strong></button>
+              <button id="btn-italic" class="fmt-btn" title="Italic (Ctrl+I)" aria-label="Italic"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 4h7M5 16h7M12 4 8 16"/></svg></button>
+              <button id="btn-underline" class="fmt-btn" title="Underline (Ctrl+U)" aria-label="Underline"><u>U</u></button>
+              <label class="sr-only" for="block-style">Paragraph style</label>
+              <select id="block-style"><option value="paragraph">Paragraph</option><option value="1">Heading 1</option><option value="2">Heading 2</option><option value="3">Heading 3</option></select>
+              <button id="btn-bullet-list" class="fmt-btn" aria-label="Bullet list" title="Bullet list"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="3" cy="4" r="1"/><circle cx="3" cy="9" r="1"/><circle cx="3" cy="14" r="1"/><path d="M7 4h9M7 9h9M7 14h9"/></svg></button>
+              <button id="btn-number-list" class="fmt-btn" aria-label="Numbered list" title="Numbered list"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h1v4M2 7h2M2 11c3-2 3 1 0 4h3M8 5h9M8 13h9"/></svg></button>
+              <button id="btn-quote" class="fmt-btn" aria-label="Quote" title="Block quote"><span class="quote-icon" aria-hidden="true">“</span></button>
+              <button id="btn-link" class="fmt-btn" aria-label="Link" title="Link"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 11 5-5M6 8 4 10a3 3 0 0 0 4 4l2-2M8 6l2-2a3 3 0 0 1 4 4l-2 2"/></svg></button>
+              <button id="btn-undo" class="fmt-btn" type="button" aria-label="Undo" title="Undo (Ctrl+Z)" disabled><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 5 3 9l4 4M3 9h9a5 5 0 0 1 5 5"/></svg></button>
+              <button id="btn-redo" class="fmt-btn" aria-label="Redo" title="Redo (Ctrl+Shift+Z)"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m13 5 4 4-4 4M17 9H8a5 5 0 0 0-5 5"/></svg></button>
+              <button id="btn-find" class="fmt-btn" aria-label="Find" title="Find"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="5"/><path d="m12 12 4 4"/></svg></button>
+              <label for="editor-size">Text size <select id="editor-size"><option value="18">18</option><option value="20">20</option><option value="24">24</option></select></label>
+              <button id="btn-review-toggle" class="btn-ghost" aria-controls="suggestions-panel" aria-expanded="false">Review</button>
             </div>
-
+            <div id="find-bar" class="editor-tool-panel" hidden>
+              <label>Find <input id="find-query" type="search" /></label>
+              <label>Replace with <input id="find-replacement" type="text" /></label>
+              <button id="btn-find-next" class="btn-ghost">Find next</button><button id="btn-replace" class="btn-ghost">Replace</button>
+              <button id="btn-close-find" class="btn-ghost">Close</button><span id="find-status" role="status"></span>
+            </div>
+            <dialog id="link-bar" class="link-dialog" aria-labelledby="link-heading">
+              <form id="link-form" novalidate>
+                <div class="link-dialog-heading"><h2 id="link-heading">Link</h2><button id="btn-close-link" class="btn-ghost" type="button" aria-label="Close link dialog">×</button></div>
+                <label for="link-text">Text</label><textarea id="link-text" rows="2" placeholder="Text to display" maxlength="400000"></textarea>
+                <label for="link-url">Link address</label><input id="link-url" type="url" placeholder="Paste or type a URL" maxlength="2048" aria-describedby="link-status" autofocus />
+                <p id="link-status" role="status" aria-live="polite"></p>
+                <div class="link-dialog-actions"><button id="btn-remove-link" class="btn-ghost" type="button">Remove link</button><button id="btn-cancel-link" class="btn-ghost" type="button">Cancel</button><button id="btn-apply-link" class="btn-primary" type="submit">Apply link</button></div>
+              </form>
+            </dialog>
+            <div class="document-status"><span id="save-status" role="status">Saved</span><button id="btn-retry-save" class="btn-ghost" hidden>Try saving again</button><details class="document-tools"><summary>Document tools</summary><button id="btn-convert-markdown" class="btn-ghost">Convert Markdown</button></details></div>
             <div class="editor-canvas-wrap writing-canvas">
-              <textarea
-                id="editor-textarea"
-                class="editor-textarea"
-                placeholder="Start writing, or paste text here…&#10;&#10;Inkwell will check your grammar, spelling, and style as you type."
-                aria-label="Document editor"
-                spellcheck="false"
-              ></textarea>
+              <div id="rich-editor"></div>
+
+              <textarea id="editor-textarea" hidden aria-hidden="true" tabindex="-1" spellcheck="false"></textarea>
               <div id="underline-overlay" class="underline-overlay" aria-hidden="true"></div>
             </div>
           </div>
@@ -303,22 +314,22 @@
           <aside id="suggestions-panel" class="suggestions-panel" aria-label="Editorial suggestions">
             <div class="suggestions-header">
               <div class="suggestions-title-row">
-                <h2 class="suggestions-title">Writing pulse</h2>
+                <h2 class="suggestions-title">Review <span id="review-loading" class="review-loading" role="status" hidden><span class="loading-ring" aria-hidden="true"></span><span class="sr-only" id="review-loading-label">Checking your writing</span></span></h2><button id="btn-close-review" class="btn-ghost" type="button">Close review</button>
                 <div class="pulse-row">
                   <span id="writing-pulse" class="writing-pulse" data-state="idle">Start writing to review</span>
                   <button id="btn-check-now" class="btn-check-now" type="button">Check now</button>
                 </div>
                 <div class="edit-actions-row">
-                  <button id="btn-fix-all" class="btn-primary btn-sm" type="button" hidden>Fix all</button>
-                  <button id="btn-undo" class="btn-ghost btn-sm" type="button" disabled>
-                    <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                      <path d="M3 8h7a3 3 0 010 6H7M3 8l3-3M3 8l3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-                    </svg>
-                    Undo
-                  </button>
+                  <button id="btn-fix-all" class="btn-primary btn-sm" type="button" hidden>Review corrections</button>
                 </div>
               </div>
-              <p class="suggestions-intro">Inkwell reviews spelling, grammar and style using your selected model.</p>
+              <p class="suggestions-intro" id="workspace-mode">Offline spelling and grammar</p>
+              <div class="readability-meter">
+                <div class="readability-meter-heading"><span>Reading ease</span><span id="reading-ease-value">Not enough text</span></div>
+                <meter id="reading-ease-meter" min="0" max="100" value="0" aria-label="Estimated reading ease" aria-describedby="reading-ease-help" hidden></meter>
+                <details><summary>About this score</summary><p id="reading-ease-help">Estimated Flesch reading ease, from 0 to 100. Higher means easier to read. It measures sentence and word length, not correctness or writing quality. Needs at least 100 words.</p></details>
+              </div>
+              <div class="review-tabs" role="tablist" aria-label="Writing tools"><button role="tab" aria-selected="true" data-review="suggestions">Suggestions</button><button role="tab" aria-selected="false" data-review="goals">Goals</button><button role="tab" aria-selected="false" data-review="tone">Tone</button></div>
               <div class="suggestions-tabs" role="tablist">
                 <button class="sugg-tab active" data-filter="all" role="tab" aria-selected="true">All <span class="tab-count"></span></button>
                 <button class="sugg-tab" data-filter="grammar" role="tab" aria-selected="false">Grammar <span class="tab-count"></span></button>
@@ -327,6 +338,15 @@
                 <button class="sugg-tab" data-filter="style" role="tab" aria-selected="false">Style <span class="tab-count"></span></button>
               </div>
             </div>
+            <section id="goals-panel" class="writing-tool-panel" hidden>
+              <h3>Who are you writing for?</h3><p>These goals guide AI review for this document.</p>
+              <label>Audience<select id="goal-audience"><option value="general">General audience</option><option value="knowledgeable">Knowledgeable readers</option><option value="expert">Experts</option></select></label>
+              <label>Purpose<select id="goal-purpose"><option value="inform">Inform</option><option value="persuade">Persuade</option><option value="describe">Describe</option></select></label>
+              <label>Formality<select id="goal-formality"><option value="neutral">Neutral</option><option value="formal">Formal</option><option value="casual">Casual</option></select></label>
+            </section>
+            <section id="tone-panel" class="writing-tool-panel" hidden><h3>How might this sound?</h3><p>Tone is an AI estimate, not a judgement. Review the selected passage, or the document up to 6,000 characters.</p><button id="btn-tone" class="btn-primary">Review tone</button><div id="tone-result" role="status"></div></section>
+
+            <section id="batch-review" class="writing-tool-panel" hidden></section>
             <div id="suggestions-list" class="suggestions-list" role="list" aria-live="polite"></div>
             <div id="suggestions-empty" class="suggestions-empty" style="display:none">
               <div id="blotty-happy" class="blotty-sugg" aria-hidden="true"></div>
@@ -335,6 +355,7 @@
             <div id="suggestions-idle" class="suggestions-idle">
               <p class="sugg-idle-text">Open a document and start typing to see suggestions…</p>
             </div>
+            <details id="rewrite-panel" class="writing-tool-panel"><summary>Rework a passage</summary><p>Select text, then choose an action. Nothing changes until you apply it.</p><label class="sr-only" for="rewrite-action">Writing action</label><select id="rewrite-action"><option value="clarity">Improve clarity</option><option value="shorten">Shorten</option><option value="formal">Make formal</option><option value="casual">Make casual</option><option value="alternatives">Word alternatives</option></select><button id="btn-rewrite" class="btn-ghost">Suggest a rewrite</button><div id="assistance-result" role="status"></div><button id="btn-cancel-assistance" class="btn-ghost" hidden>Cancel</button></details>
             <p id="check-provenance" class="check-provenance" hidden></p>
           </aside>
 

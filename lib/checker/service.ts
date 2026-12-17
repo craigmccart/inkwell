@@ -1,15 +1,16 @@
 // Background-side check orchestration: queue, concurrency limit, cache,
 // cancellation. Lives in the service worker only.
-import type { IssueDto, PortResponse } from '../messaging/protocol';
+import type { AssistanceRequest, IssueDto, PortResponse } from '../messaging/protocol';
 import { getProvider } from '../providers/registry';
 import { ProviderError } from '../providers/types';
-import { loadSecret, loadSettings } from '../settings/store';
-import type { Settings } from '../settings/schema';
+import { loadSettings } from '../settings/store';
+import { writingGoalsSchema, type Settings, type WritingGoals } from '../settings/schema';
+import { runAssistance } from './writingAssistance';
 import { anchorIssues } from './anchor';
 import { LruCache } from './cache';
 import { fnvHash } from './hash';
 import {
-  filterPersonalDictionaryIssues,
+  filterContextualIssues,
   findLocalSpellingIssues,
   mergeLocalSpellingIssues,
 } from './localSpelling';
@@ -26,6 +27,7 @@ export interface CheckClient {
   id: string;
   /** Sender origin when Chrome can identify it. Used to stop multi-frame budget bypasses. */
   origin?: string;
+  workspace?: boolean;
 }
 
 export interface CheckServiceLimits {
@@ -66,11 +68,18 @@ interface QueueItem {
   text: string;
   respond: (r: PortResponse) => void;
   controller: AbortController;
+  offlineOnly?: boolean;
+  preview?: Settings;
+  goals?: WritingGoals;
+  assistance?: AssistanceRequest;
+  authorise?: () => Promise<{ settings: Settings; offlineOnly?: boolean }>;
 }
 
 function settingsFingerprint(settings: Settings): string {
   return fnvHash(
     JSON.stringify({
+      checkingMode: settings.checkingMode,
+      writingGoals: settings.writingGoals,
       kind: settings.provider.kind,
       baseUrl: settings.provider.baseUrl,
       model: settings.provider.model,
@@ -136,6 +145,7 @@ export class CheckService {
     chunkHash: string,
     text: string,
     respond: (r: PortResponse) => void,
+    options: { preview?: Settings; offlineOnly?: boolean; goals?: WritingGoals; assistance?: AssistanceRequest; authorise?: QueueItem['authorise'] } = {},
   ): void {
     if (typeof requestId !== 'string' || requestId.length === 0 || requestId.length > 160) {
       respond({ t: 'error', requestId: String(requestId), code: 'bad_response', hint: 'Invalid request identifier.' });
@@ -171,7 +181,13 @@ export class CheckService {
       return;
     }
 
-    this.queue.push({ client, requestId, chunkHash, text, respond, controller: new AbortController() });
+    // Preview is independent of the inference queue, including a cold model.
+    if (options.preview && !options.assistance && !options.offlineOnly) {
+      const issues = mergeLocalSpellingIssues(findLocalSpellingIssues(text, options.preview),
+        findLocalRuleIssues(text, options.preview));
+      respond({ t: 'result', requestId, chunkHash, issues, coverage: 'offline', provisional: true });
+    }
+    this.queue.push({ client, requestId, chunkHash, text, respond, controller: new AbortController(), ...options });
     this.pump();
   }
 
@@ -316,7 +332,28 @@ export class CheckService {
 
   private async run(item: QueueItem): Promise<void> {
     try {
-      const settings = await loadSettings();
+      const access = item.authorise ? await item.authorise() : undefined;
+      let settings = access?.settings ?? await loadSettings();
+      if (access) item.offlineOnly = access.offlineOnly;
+      if (item.controller.signal.aborted) return;
+      if (item.goals && item.client.workspace === true && isTrustedExtensionClient(item.client)) {
+        const goals = writingGoalsSchema.safeParse(item.goals);
+        if (!goals.success) throw new ProviderError('bad_response', 'Invalid writing goals.');
+        settings = { ...settings, writingGoals: goals.data };
+      }
+      if (item.assistance) {
+        const response = await runAssistance(item.assistance, settings, item.controller.signal);
+        if (!item.controller.signal.aborted) item.respond(response);
+        return;
+      }
+      const localIssues = mergeLocalSpellingIssues(
+        findLocalSpellingIssues(item.text, settings), findLocalRuleIssues(item.text, settings),
+      );
+      if (settings.checkingMode === 'offline' || item.offlineOnly) {
+        if (!item.controller.signal.aborted) item.respond({ t: 'result', requestId: item.requestId,
+          chunkHash: item.chunkHash, issues: localIssues, coverage: 'offline', model: 'Offline dictionary and rules' });
+        return;
+      }
       if (item.controller.signal.aborted) return;
       // The sender's hash is useful only for mapping the response back to its
       // field. The cache computes its own index and then verifies exact text,
@@ -332,31 +369,29 @@ export class CheckService {
           dropped: cached.dropped,
           droppedReasons: cached.droppedReasons,
           model: cached.model,
+          coverage: 'ai-assisted',
         });
         return;
       }
       const cfg = {
         ...settings.provider,
-        apiKey: await loadSecret(settings.provider.kind),
       };
       if (item.controller.signal.aborted) return;
-      const localIssues = mergeLocalSpellingIssues(
-        findLocalSpellingIssues(item.text, settings),
-        findLocalRuleIssues(item.text, settings),
-      );
       const provider = getProvider(cfg.kind);
-      let responseText: string;
+      let parsed: ReturnType<typeof parseIssuesDetailed>;
       try {
-        ({ text: responseText } = await this.completeWithRetry(provider, cfg, {
+        const response = await this.completeWithRetry(provider, cfg, {
           messages: buildMessages(settings, item.text),
           temperature: 0,
           maxTokens: 2048,
           jsonSchema: ISSUE_JSON_SCHEMA,
           signal: item.controller.signal,
-        }));
+        });
+        if (item.controller.signal.aborted) return;
+        parsed = parseIssuesDetailed(response.text);
       } catch (err) {
         if (item.controller.signal.aborted) return;
-        if (localIssues.length === 0) throw err;
+
         item.respond({
           t: 'result',
           requestId: item.requestId,
@@ -364,7 +399,8 @@ export class CheckService {
           issues: localIssues,
           dropped: 0,
           droppedReasons: [],
-          model: cfg.model,
+          model: 'Offline dictionary and rules',
+          coverage: 'offline',
           incomplete: {
             code: err instanceof ProviderError ? err.code : 'network',
             hint: err instanceof Error ? err.message : 'The contextual model check failed.',
@@ -372,7 +408,6 @@ export class CheckService {
         });
         return;
       }
-      const parsed = parseIssuesDetailed(responseText);
       // Standard mode promises clear errors only. Enforce that boundary after
       // parsing so a model cannot surface style suggestions by ignoring the prompt.
       const effectiveCategories =
@@ -382,7 +417,7 @@ export class CheckService {
       const anchored = anchorIssues(item.text, parsed.issues, effectiveCategories);
       const issues = mergeLocalSpellingIssues(
         localIssues,
-        filterPersonalDictionaryIssues(anchored.issues, settings),
+        filterContextualIssues(item.text, anchored.issues, localIssues, settings),
       );
       // Malformed items and unplaceable items are both "the model found
       // something we can't show you" — they must reach the UI the same way.
@@ -407,6 +442,7 @@ export class CheckService {
         dropped,
         droppedReasons,
         model: cfg.model,
+        coverage: 'ai-assisted',
       });
     } catch (err) {
       if (item.controller.signal.aborted) return; // cancelled — stay silent

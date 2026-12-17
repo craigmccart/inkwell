@@ -154,7 +154,7 @@ describe('background page state', () => {
     expect(state).toMatchObject({ issueCount: 1, checkPhase: 'checked' });
   });
 
-  it('treats cloud checking as disabled until the current site is allowed', async () => {
+  it('keeps offline checking enabled when remote site consent is absent', async () => {
     const runtime = await setupBackground(false, {
       ...DEFAULT_SETTINGS,
       dataConsentVersion: 1,
@@ -163,7 +163,7 @@ describe('background page state', () => {
     });
 
     const state = await runtime.send({ t: 'getTabState' }) as Record<string, unknown>;
-    expect(state).toMatchObject({ host: 'example.test', siteDisabled: true });
+    expect(state).toMatchObject({ host: 'example.test', siteDisabled: false });
   });
 
   it('fails closed when the trusted storage boundary cannot be established', async () => {

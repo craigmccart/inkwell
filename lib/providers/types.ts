@@ -15,12 +15,11 @@ export interface CompletionRequest {
   signal: AbortSignal;
 }
 
-/** Full config as used by the background — apiKey is injected there only. */
+/** Validated loopback settings used by the background worker. */
 export interface ResolvedProviderConfig {
   kind: ProviderKind;
   baseUrl: string;
   model: string;
-  apiKey?: string;
 }
 
 export type TestResult = { ok: true } | { ok: false; code: ProviderErrorCode; hint: string };
@@ -211,7 +210,7 @@ export async function fetchWithTimeout(
   // stays consistent and testable across every supported Chromium build.
   const request = createRequestSignal(signal);
   try {
-    const response = await fetch(url, { ...init, signal: request.signal });
+    const response = await fetch(url, { ...init, redirect: 'error', credentials: 'omit', cache: 'no-store', signal: request.signal });
     if (!response.ok) {
       await cancelResponseBody(response, request);
       request.dispose();
@@ -235,7 +234,7 @@ export async function ensureOk(
   const special = hints[res.status];
   if (special) throw new ProviderError(special.code, special.hint);
   if (res.status === 401 || res.status === 403) {
-    throw new ProviderError('auth', `The server rejected the request (HTTP ${res.status}). Check your API key.`);
+    throw new ProviderError('auth', `The server rejected the request (HTTP ${res.status}). Check Ollama’s allowed origins.`);
   }
   if (res.status === 404) {
     throw new ProviderError('not_found', 'Endpoint or model not found (HTTP 404). Check the base URL and model name.');

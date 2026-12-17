@@ -16,7 +16,7 @@ const documentMocks = vi.hoisted(() => ({
   getStorageUsage: vi.fn(),
 }));
 
-vi.mock('../lib/storage/documents', () => documentMocks);
+vi.mock('../lib/storage/documents', async importOriginal => ({...await importOriginal<typeof import('../lib/storage/documents')>(),...documentMocks,useDocumentWriter:vi.fn()}));
 
 async function setup(consented: boolean) {
   const html = fs

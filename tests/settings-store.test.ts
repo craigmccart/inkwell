@@ -44,3 +44,18 @@ describe('personal dictionary storage', () => {
     expect((await loadSettings()).personalDictionary).toEqual([]);
   });
 });
+
+
+describe('checking mode migration', () => {
+  it('keeps a new installation offline', async () => {
+    await chrome.storage.local.clear(); expect((await loadSettings()).checkingMode).toBe('offline');
+  });
+  it('migrates pre-mode provider settings while preserving choices and old formality', async () => {
+    await chrome.storage.local.set({ settings: { provider: { kind: 'ollama', model: 'chosen' }, enabled: false, formality: 'formal', disabledSites: ['example.test'] } });
+    expect(await loadSettings()).toMatchObject({ checkingMode: 'ai-assisted', enabled: false, provider: { model: 'chosen' }, disabledSites: ['example.test'], writingGoals: { formality: 'formal' } });
+  });
+  it('never upgrades an explicit offline choice even when a provider is stored', async () => {
+    await chrome.storage.local.set({ settings: { ...DEFAULT_SETTINGS, dataConsentVersion: 1 } });
+    expect((await loadSettings()).checkingMode).toBe('offline');
+  });
+});

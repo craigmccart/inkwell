@@ -71,7 +71,7 @@ export class SuggestionCard {
 
     const active = this.host.root.activeElement;
     this.returnFocus =
-      active instanceof HTMLElement && active.classList.contains('ink-seg') ? active : null;
+      active instanceof HTMLElement && active.matches('.ink-seg, .ink-status-review') ? active : null;
 
     const card = document.createElement('div');
     card.className = 'ink-card';
@@ -137,7 +137,7 @@ export class SuggestionCard {
     dismissBtn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      this.hide();
+      this.hide(true);
       this.callbacks.onDismiss(issue);
     });
     buttons.append(applyBtn, dismissBtn);
@@ -172,11 +172,12 @@ export class SuggestionCard {
       buttons.style.flexWrap = 'wrap';
     }
 
-    card.append(typeRow, change);
+    card.append(typeRow);
     if (issue.explanation) {
       card.setAttribute('aria-describedby', explanationId);
       card.append(explanation);
     }
+    card.append(change);
     card.append(buttons);
 
     card.addEventListener('pointerenter', () => {
@@ -196,6 +197,15 @@ export class SuggestionCard {
 
     if (this.returnFocus) applyBtn.focus();
 
+    this.reposition(anchor);
+
+    window.addEventListener('pointerdown', this.onWindowPointerDown);
+    window.addEventListener('keydown', this.onWindowKeyDown, true);
+  }
+
+  reposition(anchor: Rect): void {
+    const card = this.card;
+    if (!card) return;
     // Position after insertion so we can measure. Prefer below the underline;
     // flip above when there isn't room.
     const rect = card.getBoundingClientRect();
@@ -211,8 +221,6 @@ export class SuggestionCard {
     card.style.top = `${Math.max(top, VIEWPORT_MARGIN)}px`;
     card.style.left = `${left}px`;
 
-    window.addEventListener('pointerdown', this.onWindowPointerDown);
-    window.addEventListener('keydown', this.onWindowKeyDown, true);
   }
 
   hide(restoreFocus = false): void {
@@ -228,7 +236,9 @@ export class SuggestionCard {
     this.returnFocus = null;
     window.removeEventListener('pointerdown', this.onWindowPointerDown);
     window.removeEventListener('keydown', this.onWindowKeyDown, true);
-    card.remove();
     if (restoreFocus && target?.isConnected) target.focus();
+    // Move focus while the card still exists so focusout has an overlay
+    // relatedTarget. Removing it first would deactivate the field watcher.
+    card.remove();
   }
 }

@@ -38,6 +38,7 @@ describe('FieldController lifecycle', () => {
     const field = document.createElement('textarea');
     field.value = text;
     document.body.appendChild(field);
+    vi.spyOn(field, 'getBoundingClientRect').mockReturnValue(new DOMRect(20, 40, 360, 120));
 
     let inputListener: EventListener | null = null;
     let compositionEndListener: EventListener | null = null;

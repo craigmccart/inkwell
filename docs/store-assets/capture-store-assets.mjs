@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const assetDirectory = path.dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = path.resolve(assetDirectory, '..', '..');
+const validationDirectory = path.join(repositoryRoot, '.output', 'validation', 'accessibility');
 const extensionPath = path.join(repositoryRoot, '.output', 'chrome-mv3');
 const customChromium = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?.trim();
 const fixtureModel = 'inkwell-store-capture';
@@ -164,6 +165,7 @@ async function captureProductScreenshots() {
   try {
     context = await chromium.launchPersistentContext(profile, {
       headless: true,
+      reducedMotion: 'reduce',
       viewport: { width: 1280, height: 800 },
       ...(customChromium ? { executablePath: customChromium } : { channel: 'chromium' }),
       args: [
@@ -183,19 +185,9 @@ async function captureProductScreenshots() {
       path: path.join(assetDirectory, 'screenshot-privacy-setup-1280x800.png'),
     });
 
-    await options.locator('#base-url').fill(fixtureUrl);
-    await options.locator('#model').fill(fixtureModel);
     await options.locator('#data-consent').check();
-    await options.getByRole('button', { name: 'Save & test' }).click();
-    try {
-      await options.locator('#save-result').filter({ hasText: 'Saved and connected' }).waitFor({
-        state: 'visible',
-        timeout: 20_000,
-      });
-    } catch (error) {
-      const resultText = (await options.locator('#save-result').textContent())?.trim() || 'No result text';
-      throw new Error(`Store capture model setup failed: ${resultText}`, { cause: error });
-    }
+    await options.locator('button[type=submit]').click();
+    await options.locator('#save-result').filter({hasText:'Offline'}).waitFor();
     await options.locator('input[name="dialect"][value="en-AU"]').check();
     await options.locator('#dictionary-word').fill('Colourise');
     await options.locator('#dictionary-add').click();
@@ -209,35 +201,78 @@ async function captureProductScreenshots() {
     await options.setViewportSize({ width: 390, height: 844 });
     await languageHeading.evaluate((element) => element.scrollIntoView({ block: 'start' }));
     await options.evaluate(() => window.scrollBy(0, -16));
-    const reviewDirectory = path.join(repositoryRoot, 'test-results');
-    await mkdir(reviewDirectory, { recursive: true });
+    await options.locator('#dictionary-word').focus();
+    await options.keyboard.press('Tab');
+    if (await options.evaluate(() => document.activeElement?.id) !== 'dictionary-add') {
+      throw new Error('Options dictionary controls do not follow keyboard order.');
+    }
+    if (!await options.locator('#dictionary-add').evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      return rect.top >= 0 && rect.bottom <= innerHeight && document.documentElement.scrollWidth <= innerWidth;
+    })) throw new Error('Options keyboard focus is clipped in the narrow layout.');
+    await mkdir(validationDirectory, { recursive: true });
     await options.screenshot({
-      path: path.join(reviewDirectory, 'visual-review-options-dictionary-390x844.png'),
+      path: path.join(validationDirectory, 'options-dictionary-390x844.png'),
     });
+    const popup = await context.newPage();
+    await popup.setViewportSize({width:360,height:860});
+    await popup.goto(`chrome-extension://${id}/popup.html`);
+    await popup.locator('#provider-line').filter({hasText:'Offline'}).waitFor();
+    await waitForFonts(popup);
+    await popup.locator('#toggle-global').focus();
+    await popup.keyboard.press('Tab');
+    const popupFocus = await popup.evaluate(() => document.activeElement?.id);
+    if (popupFocus !== 'quick-cat-spelling') {
+      throw new Error(`Popup checking controls do not follow keyboard order (focused ${popupFocus || 'unknown'}).`);
+    }
+    await popup.screenshot({path:path.join(validationDirectory,'popup-360x860.png'),fullPage:true});
+    await popup.close();
     await options.close();
 
     const dashboard = await context.newPage();
     await dashboard.goto(`chrome-extension://${id}/dashboard.html`);
-    await dashboard.getByRole('button', { name: 'New doc', exact: true }).first().waitFor();
-    await dashboard.getByRole('button', { name: 'New doc', exact: true }).first().click();
+    await dashboard.locator('#btn-new-doc-hub').waitFor();
+    await dashboard.locator('#btn-new-doc-hub').click();
     await dashboard.locator('#editor-container').waitFor({ state: 'visible' });
-    await dashboard.locator('#editor-title').fill('A note for Friday');
-    await dashboard.locator('#editor-textarea').fill(
-      'The briefing is nearly ready. They will recieve the parcel tommorow. Your welcome to review it.',
+    await dashboard.locator('#editor-title').fill('Friday at the studio');
+    await dashboard.getByRole('textbox',{name:'Document editor',exact:true}).fill(
+      'Hi Taylor,\n\nThanks for sending the sketches. We should recieve the prints tomorrow, just in time for the exhibition.\n\nYour welcome to bring a friend on Friday. The doors open at six and the tour starts at half past.\n\nSee you there!',
     );
     await dashboard.locator('.suggestion-card').first().waitFor({
       state: 'visible',
       timeout: 20_000,
     });
     await waitForFonts(dashboard);
+    await dashboard.locator('.inkwell-mark').first().click();
     await dashboard.screenshot({
       path: path.join(assetDirectory, 'screenshot-writing-workspace-1280x800.png'),
     });
+    await dashboard.setViewportSize({width:720,height:900});
+    if (await dashboard.locator('#btn-close-review').isVisible()) await dashboard.locator('#btn-close-review').click();
+    await dashboard.screenshot({path:path.join(validationDirectory,'workspace-720x900.png')});
+    await dashboard.locator('#btn-review-toggle').click();
+    await dashboard.screenshot({path:path.join(validationDirectory,'workspace-review-720x900.png')});
+    await dashboard.setViewportSize({width:1440,height:1000});
+    await dashboard.evaluate(async()=>{const tab=await chrome.tabs.getCurrent();await chrome.tabs.setZoom(tab.id,2);});
+    await dashboard.waitForFunction(() => innerWidth === 720);
+    if (await dashboard.locator('#btn-close-review').isVisible()) await dashboard.locator('#btn-close-review').click();
+    const zoom=await dashboard.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth,editorWidth:document.querySelector('[aria-label="Document editor"]').getBoundingClientRect().width}));
+    if(zoom.scroll>zoom.width || zoom.editorWidth<400)throw new Error('Workspace does not reflow at 200% zoom');
+    await dashboard.screenshot({path:path.join(validationDirectory,'workspace-200-percent.png')});
+    await dashboard.locator('#btn-review-toggle').click();
+    const reviewFocus=await dashboard.evaluate(()=>({activeId:document.activeElement?.id,scroll:document.documentElement.scrollWidth,width:innerWidth}));
+    if(reviewFocus.activeId!=='btn-close-review' || reviewFocus.scroll>reviewFocus.width)throw new Error('Review panel is not keyboard-ready at 200% zoom');
+    await dashboard.screenshot({path:path.join(validationDirectory,'workspace-review-200-percent.png')});
+    await dashboard.keyboard.press('Escape');
+    if(await dashboard.evaluate(()=>document.activeElement?.id)!=='btn-review-toggle')throw new Error('Review panel did not restore focus at 200% zoom');
+    console.log('200% zoom:',JSON.stringify(zoom));
     await dashboard.close();
   } finally {
     await context?.close();
     await stopServer(server);
-    await rm(profile, { recursive: true, force: true });
+    const resolvedProfile=path.resolve(profile);
+    if(path.dirname(resolvedProfile)!==path.resolve(tmpdir()) || !path.basename(resolvedProfile).startsWith('inkwell-'))throw new Error('Unexpected capture profile path');
+    await rm(resolvedProfile, { recursive: true, force: true });
   }
 }
 

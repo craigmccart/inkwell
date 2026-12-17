@@ -1,82 +1,29 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  providerUsesRemoteEndpoint,
-  requestProviderOriginPermission,
-  validateProviderEndpoint,
-} from '../lib/providers/validation';
-
-describe('provider endpoint validation', () => {
-  beforeEach(() => {
-    globalThis.chrome = {
-      permissions: { request: vi.fn(async () => true) },
-    } as unknown as typeof chrome;
-  });
-
-  it.each([
-    ['http://localhost:11434', false],
-    ['http://127.0.0.1:1234', false],
-  ])('allows the loopback endpoint %s', (baseUrl, requiresPermission) => {
-    const endpoint = validateProviderEndpoint('ollama', baseUrl);
-    expect(endpoint.baseUrl).toBe(baseUrl);
-    expect(endpoint.requiresPermission).toBe(requiresPermission);
-  });
-
-  it.each([
-    'http://example.com/v1',
-    'http://192.168.1.20:11434',
-    'http://10.0.0.8:1234',
-  ])('rejects plaintext HTTP outside loopback: %s', (baseUrl) => {
-    expect(() => validateProviderEndpoint('openai-compat', baseUrl)).toThrow(/HTTPS|loopback/i);
-  });
-
-  it.each(['http://127.24.5.9:11434', 'http://[::1]:11434'])(
-    'keeps plaintext loopback access to the narrow manifest hosts: %s',
-    (baseUrl) => {
-      expect(() => validateProviderEndpoint('ollama', baseUrl)).toThrow(/localhost|127\.0\.0\.1|narrow/i);
-    },
-  );
-
-  it('allows HTTPS custom endpoints but requires their exact origin permission', () => {
-    const endpoint = validateProviderEndpoint('openai-compat', 'https://models.example.test/openai');
-    expect(endpoint.permissionPattern).toBe('https://models.example.test/*');
-    expect(endpoint.requiresPermission).toBe(true);
-    expect(endpoint.isBuiltIn).toBe(false);
-  });
-
-  it('classifies built-in cloud and remote custom endpoints as remote', () => {
-    expect(providerUsesRemoteEndpoint('openai', 'https://api.openai.com')).toBe(true);
-    expect(providerUsesRemoteEndpoint('openai-compat', 'https://models.example.test/v1')).toBe(true);
-    expect(providerUsesRemoteEndpoint('openai-compat', 'http://localhost:1234')).toBe(false);
-    expect(providerUsesRemoteEndpoint('ollama', 'not a URL')).toBe(true);
-  });
-
-  it('requires optional permission for built-in cloud endpoints now they are not static', () => {
-    const endpoint = validateProviderEndpoint('openai', 'https://api.openai.com');
-    expect(endpoint.isBuiltIn).toBe(true);
-    expect(endpoint.permissionPattern).toBe('https://api.openai.com/*');
-    expect(endpoint.requiresPermission).toBe(true);
-  });
-
-  it.each([
-    ['openai', 'https://attacker.example/v1'],
-    ['anthropic', 'https://attacker.example'],
-    ['gemini', 'https://attacker.example/openai'],
-    ['openrouter', 'https://attacker.example/api'],
-  ] as const)('locks the %s provider to its official endpoint', (kind, baseUrl) => {
-    expect(() => validateProviderEndpoint(kind, baseUrl)).toThrow(/official endpoint|OpenAI-compatible/i);
-  });
-
-  it('rejects unsupported schemes and embedded credentials', () => {
-    expect(() => validateProviderEndpoint('ollama', 'file:///tmp/model')).toThrow(/HTTP or HTTPS/i);
-    expect(() => validateProviderEndpoint('openai-compat', 'https://user:pass@example.test')).toThrow(/credentials/i);
-  });
-
-  it('requests only the exact optional origin and returns a denial', async () => {
-    const request = vi.fn(async () => false);
-    chrome.permissions.request = request;
-    const endpoint = validateProviderEndpoint('openai', 'https://api.openai.com');
-
-    await expect(requestProviderOriginPermission(endpoint)).resolves.toBe(false);
-    expect(request).toHaveBeenCalledWith({ origins: ['https://api.openai.com/*'] });
-  });
+import {it,expect,vi,afterEach} from 'vitest';
+import {validateProviderEndpoint} from '../lib/providers/validation';
+import {ollamaProvider} from '../lib/providers/ollama';
+import {migrateSettings} from '../lib/settings/store';
+import {DEFAULT_SETTINGS} from '../lib/settings/schema';
+afterEach(() => vi.unstubAllGlobals());
+it.each(['https://example.test','http://localhost.evil.test','http://localhost@evil.test','http://127.1','http://localhost:90000','http://localhost/path','file:///tmp','http://localhost/?x','http://192.168.1.44','https://localhost','http://[::1]'])('refuses non-canonical endpoint %s',address=>{
+  expect(()=>validateProviderEndpoint('ollama',address)).toThrow();
+});
+it.each(['http://localhost:11434','http://127.0.0.1:11439'])('accepts local server %s',address=>{
+  expect(validateProviderEndpoint('ollama',address+'/').baseUrl).toEqual(address);
+});
+it.each(['openai','openai-compat','ollama','gemini','openrouter','anthropic'])('migrates remote %s to offline without losing preferences',kind=>{
+  const result=migrateSettings({checkingMode:'ai-assisted',provider:{kind,baseUrl:'https://example.test',model:'legacy'},personalDictionary:['AppSec'],disabledSites:['example.test'],cloudAllowedSites:['example.test']});
+  expect(result).toMatchObject({checkingMode:'offline',provider:DEFAULT_SETTINGS.provider,personalDictionary:['AppSec'],disabledSites:['example.test']});
+  expect(result).not.toHaveProperty('cloudAllowedSites');
+});
+it.each([{}, {cloud:{disabled:false}}, {cloud:{disabled:'true'}}])('does not send text when cloud status is uncertain', async status=>{
+  const fetch=vi.fn(async (_url:string,_options:RequestInit)=>Response.json(status));
+  vi.stubGlobal('fetch',fetch);
+  await expect(ollamaProvider.complete(DEFAULT_SETTINGS.provider,{messages:[{role:'user',content:'secret draft'}],temperature:0,maxTokens:20,signal:new AbortController().signal})).rejects.toThrow();
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch.mock.calls[0]?.[1]).toMatchObject({redirect:'error',credentials:'omit'});
+  expect(JSON.stringify(fetch.mock.calls)).not.toContain('secret draft');
+});
+it('filters cloud aliases and models without local weights',async()=>{
+  vi.stubGlobal('fetch',async (url:string)=>Response.json(url.endsWith('/status')?{cloud:{disabled:true}}:{models:[{name:'local',size:500},{name:'remote',size:200,remote_host:'example.test'},{name:'tiny:cloud',size:1},{name:'empty',size:0}]}));
+  expect(await ollamaProvider.listModels(DEFAULT_SETTINGS.provider)).toEqual(['local']);
 });

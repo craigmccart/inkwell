@@ -1,93 +1,49 @@
-# Inkwell test infrastructure
+# Testing Inkwell
 
-Inkwell uses two complementary test layers. Vitest covers the application logic and browser API boundaries quickly. Playwright then loads the built extension into real Chromium and checks the parts a DOM mock cannot prove.
+Use Node.js 22.13 or newer, npm 10 or newer and a clean checkout. Run the following from the repository root.
 
-## Prerequisite
-
-Use Node.js 22.13 or newer. The requirement is enforced in `package.json` and matches the minimum used by the document-import stack.
-
-## Unit and integration tests
-
-Run:
-
-```powershell
-npm.cmd test
+```sh
+npm ci
+npm run typecheck
+npm test
+npm audit --audit-level=high
+npm run notices
+npm run build
+npm run build:edge
+npm run test:e2e:install
+npm run build:site
+npm run test:site
+npm run test:e2e
 ```
 
-Vitest covers the checker pipeline, provider validation, settings and storage boundaries, editable-field handling, overlays, popup behaviour, document import and export, and dashboard workflows. Browser APIs are supplied by `tests/helpers/chrome-mock.ts`; DOM-heavy tests opt into Happy DOM.
+The site test opens the built files in Chromium, denies remote requests, exercises corrections and checks narrow layouts. The installed browser tests use disposable profiles, synthetic text and local web fixtures. No Gmail or Facebook sign-in is involved. The ordinary runs skip live inference. See [the validation record](docs/VALIDATION.md) for the difference between fixtures and live checks.
 
-The suite does not require Ollama or a cloud API key. Real Ollama acceptance tests run when the local server is reachable and otherwise skip; the wider diagnostic probe remains opt-in through its environment variable.
+## Exercise the local model
 
-The test command caps Vitest at four workers. Dictionary initialisation is CPU-heavy, and allowing every file to start a worker at once made short asynchronous assertions unreliable on high-core machines and CI runners.
-
-## Installed-extension smoke test
-
-Install the bundled Playwright Chromium once:
+Follow the private Ollama setup in the [README](README.md). In a different PowerShell window run the following.
 
 ```powershell
-npm.cmd run test:e2e:install
+$env:INKWELL_TEST_URL = "http://127.0.0.1:11439"
+$env:INKWELL_TEST_MODEL = "qwen2.5:7b-instruct"
+npm.cmd run test:benchmark
+$env:RUN_REAL_MODELS = "1"
+npm.cmd run test:e2e -- local-model
 ```
 
-Build and test the extension:
+The benchmark runs the qualification tests too. It fails if the requested model cannot run. The browser test loads the unpacked build through a disposable profile. Set OLLAMA_ORIGINS in the server window to the exact chrome-extension origin for that build and restart the private server. A 403 diagnostic includes the required origin. Different extraction folders have different IDs. Keep origins explicit.
+
+## Check packaged files on Windows
+
+Run `./scripts/package-candidate.ps1` with PowerShell 7. It generates notices, checks types, builds both targets and the site, creates ZIPs and compares extracted files by SHA-256. The output directory includes archives.json. Run the suites against each extracted folder, retaining logs outside the source tree.
 
 ```powershell
-npm.cmd run build
-```
-
-```powershell
+$artifacts = Get-Content -Raw -LiteralPath '<candidate directory>/archives.json' | ConvertFrom-Json
+$env:INKWELL_EXTENSION_PATH = ($artifacts | Where-Object browser -eq 'chrome').extracted
 npm.cmd run test:e2e
-```
-
-The smoke test launches a fresh, persistent Chromium context with `.output/chrome-mv3` installed. It checks the consent gate, configures a private loopback model fixture, and opens the workspace. Trusted keyboard input then exercises a single-line input, textarea, flat and nested contenteditable surfaces, a controlled textarea, a dynamically inserted field, an open-shadow-root field, a same-origin `srcdoc` frame and a cross-origin frame. It applies fixes by keyboard, checks that nested formatting survives, and proves that disabling the top-level site also disables its cross-origin child editor.
-
-No external service or user-installed model is contacted. The loopback fixture behaves like Ollama and returns deterministic test data, while the opt-in real-model suites cover actual model communication separately.
-
-If Chromium is already available somewhere else, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to its executable before running the smoke test. This is useful in restricted or offline environments.
-
-To test the exact release archive, extract the ZIP into a new empty folder, set `INKWELL_EXTENSION_PATH` to that folder's absolute path, then run `npm.cmd run test:e2e`. The test loads that extracted copy instead of the normal build directory.
-
-## Release verification
-
-Before sharing a build, run these commands in order:
-
-```powershell
-npm.cmd ci
-```
-
-```powershell
-npm.cmd audit --omit=dev --audit-level=high
-```
-
-```powershell
-npm.cmd audit --audit-level=high
-```
-
-```powershell
-npm.cmd run typecheck
-```
-
-```powershell
-npm.cmd test
-```
-
-```powershell
-npm.cmd run build
-```
-
-```powershell
+$env:INKWELL_EXTENSION_PATH = ($artifacts | Where-Object browser -eq 'edge').extracted
+$env:PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH = 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
 npm.cmd run test:e2e
+npm.cmd run test:site
 ```
 
-```powershell
-npm.cmd run build:edge
-```
-
-CI repeats these checks on pushes and pull requests to `main`, including the full dependency audit. A development-only advisory still needs a reachability assessment before forcing a breaking framework downgrade, but it is not silently excluded from the gate.
-
-### Dependency hardening recorded on 29 July 2026
-
-The live npm install audit initially reported six high-severity development advisories through WXT's old `web-ext-run` chain and PostCSS. Inkwell moved to exact WXT 0.21.2, which replaced that runner, and requires patched PostCSS 8.5.18 or newer. The subsequent live install audit reported zero vulnerabilities, and `web-ext-run`, `firefox-profile`, `adm-zip`, and `brace-expansion` are no longer present in the installed tree.
-
-## Generated files
-
-Playwright writes traces, screenshots, HTML reports, and temporary browser profiles under `test-results/`, `playwright-report/`, or `blob-report/`. Those folders, along with local `.playwright-mcp/` artefacts, are intentionally ignored by Git.
+Use a fresh shell for subsequent development. Browser traces and profiles may contain test text and environment details. Keep them local. The release checklist requires separate human checks.

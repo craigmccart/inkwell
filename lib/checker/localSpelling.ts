@@ -24,6 +24,20 @@ const MAX_LOCAL_ISSUES = 100;
 const WORD = /[\p{L}]+(?:['\u2019-][\p{L}]+)*/gu;
 
 const COMMON_MISSPELLINGS: Readonly<Record<string, string>> = {
+  accomodate: 'accommodate',
+  adress: 'address',
+  acheive: 'achieve',
+  recomend: 'recommend',
+  comming: 'coming',
+  untill: 'until',
+  enviroment: 'environment',
+  sucessful: 'successful',
+  writting: 'writing',
+  recieved: 'received',
+  thier: 'their',
+  wich: 'which',
+  rember: 'remember',
+  windw: 'window',
   alot: 'a lot',
   beleive: 'believe',
   definately: 'definitely',
@@ -246,12 +260,14 @@ export function findLocalSpellingIssues(text: string, settings: Settings): Issue
     const start = match.index;
     const end = start + original.length;
     if (isProtected(start, end, protectedText)) continue;
-    if (original.includes('-') || /[^\x00-\x7F\u2019]/.test(original)) continue;
+    if (original.length > 64 || original.includes('-') || /[^\x00-\x7F\u2019]/.test(original)) continue;
     if (original.length > 1 && original === original.toLocaleUpperCase('en')) continue;
     if (isMixedCase(original)) continue;
 
     const normalized = original.replaceAll('\u2019', "'").toLocaleLowerCase('en');
     if (personal.has(normalized)) continue;
+    // Leave this homophone to the clause rule. A wether is also a sheep.
+    if (normalized === 'wether') continue;
 
     let replacement = COMMON_MISSPELLINGS[normalized] ?? regional[normalized];
     let explanation = 'Possible spelling mistake.';
@@ -262,7 +278,12 @@ export function findLocalSpellingIssues(text: string, settings: Settings): Issue
     if (!replacement) {
       // Capitalised unknown words are overwhelmingly names, products or places.
       if (isTitleCase(original) || normalized.length < 4 || checker.correct(normalized)) continue;
-      replacement = bestSuggestion(checker, normalized) ?? undefined;
+      // An extra trailing keystroke can look like a plural to the dictionary.
+      // A singular verb immediately afterwards gives us stronger evidence.
+      const stem = normalized.slice(0, -1);
+      replacement = /^(?: +)(?:is|has|was|does)\b/i.test(text.slice(end)) && checker.correct(stem)
+        ? stem
+        : bestSuggestion(checker, normalized) ?? undefined;
     }
     if (!replacement || replacement === normalized) continue;
 
@@ -307,4 +328,39 @@ export function mergeLocalSpellingIssues(
     ),
   ];
   return merged.sort((left, right) => left.start - right.start || left.end - right.end);
+}
+
+/** A model can quote just one token inside a URL or invent neighbouring
+ * words. Check the proposed edit against the entire original passage. */
+export function filterContextualIssues(text: string, issues: IssueDto[], local: IssueDto[], settings: Settings) {
+  const protectedText = protectedRanges(text);
+  for (const m of text.matchAll(/\b(?:could|should|would|might|must) of course\b|\b(?:had had|that that)\b|\byour welcome (?!(?:to|back|here|anytime)\b)\w+/gi)) {
+    protectedText.push({start:m.index,end:m.index + m[0].length});
+  }
+  for (const fix of local) {
+    // Re-evaluate the following noun after the article has been fixed.
+    if (fix.type === 'grammar' && /^(?:a|an)$/i.test(fix.original)) {
+      const next = text.slice(fix.end).match(/^\s+\w+/);
+      if (next) protectedText.push({start:fix.end, end:fix.end+next[0].length});
+    }
+  }
+  return filterPersonalDictionaryIssues(issues,settings).filter(issue => {
+    const { start, end, original, replacement } = issue;
+    if (isProtected(start,end,protectedText)) return false;
+    // The model's first occurrence of "i" may be inside an earlier word.
+    // Never apply a quoted word to part of a different word.
+    if (/^[\p{L}\p{N}]/u.test(original) && /[\p{L}\p{N}_]$/u.test(text.slice(0,start))) return false;
+    if (/[\p{L}\p{N}]$/u.test(original) && /^[\p{L}\p{N}_]/u.test(text.slice(end))) return false;
+    const lower = replacement.toLowerCase();
+    if (REGIONAL_FORMS[settings.dialect][lower] === original.toLowerCase()) return false;
+    if (settings.strictness === 'standard') {
+      const before = text.slice(0,start).trimEnd().split(/\s+/).pop();
+      const after = text.slice(end).trimStart().split(/\s+/)[0];
+      if (before && lower.startsWith(before.toLowerCase()+' ') && !original.toLowerCase().startsWith(before.toLowerCase()+' ')) return false;
+      if (after && lower.endsWith(' '+after.toLowerCase()) && !original.toLowerCase().endsWith(' '+after.toLowerCase())) return false;
+      // A full-sentence change of tense needs a writer's judgement.
+      if (original.split(/\s+/).length >= 4 && /\b(have|has|had) \w+/i.test(replacement) && !/\b(have|has|had)\b/i.test(original)) return false;
+    }
+    return true;
+  });
 }

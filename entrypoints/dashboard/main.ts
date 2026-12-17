@@ -1,3 +1,12 @@
+import { Dismissals } from '../../lib/checker/dismissals';
+import { WritingEditor } from '../../lib/editor/workspace';
+import { initLinkDialog } from '../../lib/editor/linkDialog';
+import { DocumentSidebar } from '../../lib/editor/documentSidebar';
+import { initSelectionRewrite } from '../../lib/editor/selectionRewrite';
+import { CHECK_PORT, type AssistanceAction, type PortResponse } from '../../lib/messaging/protocol';
+import { downloadBackup, restoreBackup } from '../../lib/storage/backup';
+import { useDocumentWriter, DocumentConflictError, type DocumentUpdates } from '../../lib/storage/documents';
+import type { WritingGoals } from '../../lib/settings/schema';
 import '../../brand-theme.css';
 import './style.css';
 import {
@@ -13,9 +22,7 @@ import {
 } from '../../lib/storage/documents';
 import {
   addPersonalDictionaryWord,
-  hasSecret,
   loadSettings,
-  saveSecret,
   saveSettings,
 } from '../../lib/settings/store';
 import { PortClient } from '../../lib/content/portClient';
@@ -24,19 +31,17 @@ import { fnvHash } from '../../lib/checker/hash';
 import { measureTextareaRanges } from '../../lib/ui/textareaMirror';
 import { applyEdits, replaceRange, restore, snapshot, type Snapshot } from '../../lib/ui/textEdit';
 import { sendTyped } from '../../lib/messaging/typed';
-import { providerUsesRemoteEndpoint } from '../../lib/providers/validation';
+import { validateProviderEndpoint } from '../../lib/providers/validation';
 import {
   CURRENT_DATA_CONSENT_VERSION,
   DEFAULT_BASE_URLS,
   DEFAULT_MODELS,
-  KEY_HELP_URLS,
-  PROVIDER_KINDS,
-  PROVIDER_LABELS,
-  type ProviderKind,
   type Settings,
 } from '../../lib/settings/schema';
+import { bindModelPicker } from '../../lib/ui/modelPicker';
 import { blottySvg } from '../../lib/ui/blotty';
 import { importFile, ImportError } from '../../lib/import';
+import { ReaderUnavailableError } from '../../lib/import/readerError';
 import { exportDocument, type ExportFormat } from '../../lib/export';
 import {
   chooseSyncFolder,
@@ -49,8 +54,26 @@ import {
 
 // ── Module state ────────────────────────────────────────────────
 let activeDocumentId: string | null = null;
+let documentSelection=0;
+let richEditor: WritingEditor | null = null;
+let documentSidebar: DocumentSidebar | null = null;
+let documentGoals: WritingGoals = {audience:'general',purpose:'inform',formality:'neutral'};
+const documentRevisions = new Map<string, number>();
+let saveChain: Promise<boolean> = Promise.resolve(true);
+let pendingSaves = 0;
+let saveFailed = false;
+let saveMessage='Saved';
+let journalSession='';
+let journalRecoverySession='';
+const documentRedirects=new Map<string,string>();
+const journalKey=(id:string)=>'inkwell_draft_'+id+'_'+journalSession;
+let lastCoverage = 'offline';
+let checkingDisabled=false;
 let activeSuggestions: Suggestion[] = [];
+let selectedSuggestionId: string | null = null;
 let activeFilter: string = 'all';
+const dismissed = new Dismissals();
+let resumeTimer: ReturnType<typeof setTimeout> | undefined;
 const ignoredDocumentWords = new Set<string>();
 let portClient: PortClient | null = null;
 let autoSaveTimeout: ReturnType<typeof setTimeout> | null = null;
@@ -59,7 +82,7 @@ let latestRunId: string | null = null;
 const activeRequestIds = new Set<string>();
 const MAX_CONCURRENT_DOCUMENT_CHECKS = 4;
 const MAX_LOCAL_CHUNKS_PER_RUN = 60;
-const MAX_REMOTE_CHUNKS_PER_RUN = 10;
+
 let isChecking = false;
 let checkPending = false;
 let checkerError: { code: string; hint: string } | null = null;
@@ -75,7 +98,7 @@ let dashboardStarted = false;
 let consentGateBound = false;
 
 // After a 429, stop auto-checking for a while instead of burning quota on
-// every typing pause (free cloud tiers allow ~10 requests/minute).
+// every typing pause.
 let rateLimitCooldownMs = 30_000;
 let cooldownUntil = 0;
 let cooldownRetryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -206,9 +229,16 @@ function calculateReadability(text: string): number {
 
 function updateScorePill(text: string) {
   const score = calculateReadability(text);
+  const enough = text.trim().split(/\s+/).filter(Boolean).length >= 100;
+  const meter = document.getElementById('reading-ease-meter') as HTMLMeterElement | null;
+  const value = document.getElementById('reading-ease-value');
+  if (meter) { meter.value = score; meter.hidden = !enough; meter.setAttribute('aria-valuetext', `${score} out of 100`); }
+  if (value) value.textContent = enough ? `${score} / 100` : 'Not enough text';
   const el = document.getElementById('readability-score');
   if (!el) return;
-  el.textContent = `Readability: ${score}`;
+  el.textContent = enough ? `Readability: ${score}` : 'Readability: not enough text';
+  el.title = 'Estimated reading ease, not writing quality. Calculated for passages of at least 100 words.';
+  if (!enough) { el.classList.remove('score-good','score-ok','score-poor'); return; }
   el.classList.remove('score-good', 'score-ok', 'score-poor');
   if (score >= 65) el.classList.add('score-good');
   else if (score >= 40) el.classList.add('score-ok');
@@ -224,6 +254,7 @@ function updateWordCount(text: string) {
 
 // ── Text formatting ──────────────────────────────────────────────
 function formatText(marker: string) {
+  if(richEditor) { const chain=richEditor.editor.chain().focus(); if(marker==='**')chain.toggleBold().run(); else if(marker==='*')chain.toggleItalic().run(); else chain.toggleUnderline().run(); return; }
   const textarea = document.getElementById('editor-textarea') as HTMLTextAreaElement;
   if (!textarea) return;
   const start = textarea.selectionStart;
@@ -246,41 +277,48 @@ function formatText(marker: string) {
 
 
 // ── Auto-save ────────────────────────────────────────────────────
-function triggerAutoSave() {
-  if (autoSaveTimeout) clearTimeout(autoSaveTimeout);
-  autoSaveTimeout = setTrackedTimeout(() => { void saveCurrentDocument(); }, 500);
+function setSaveStatus(message:string, failed=false) {
+  const status=document.getElementById('save-status');
+  if(status) { status.textContent=message; status.dataset.state=failed?'error':message.startsWith('Saving')?'saving':'saved'; }
+  const retry=document.getElementById('btn-retry-save'); if(retry)retry.hidden=!failed;
 }
-
-async function saveCurrentDocument() {
-  if (!activeDocumentId) return;
-  const titleEl = document.getElementById('editor-title') as HTMLInputElement;
-  const textarea = document.getElementById('editor-textarea') as HTMLTextAreaElement;
-  if (!textarea) return;
-  try {
-    await updateDocument(activeDocumentId, {
-      title: titleEl?.value || 'Untitled document',
-      content: textarea.value,
-    });
-    const warning = document.getElementById('storage-warning');
-    if (warning) warning.remove();
-    await renderDocLists();
-  } catch (e) {
-    console.error('Auto-save failed:', e);
-    // Show storage quota warning
-    const wordCountEl = document.getElementById('word-count');
-    if (wordCountEl && !document.getElementById('storage-warning')) {
-      const warning = document.createElement('span');
-      warning.id = 'storage-warning';
-      warning.textContent = ' (Storage Quota Exceeded!)';
-      warning.style.color = 'red';
-      wordCountEl.appendChild(warning);
-    }
-  }
+function triggerAutoSave() { void saveCurrentDocument(); }
+function saveCurrentDocument(): Promise<boolean> {
+  const id=activeDocumentId;
+  const textarea=document.getElementById('editor-textarea') as HTMLTextAreaElement;
+  if(!id || !textarea)return Promise.resolve(true);
+  const updates: DocumentUpdates={title:(document.getElementById('editor-title') as HTMLInputElement)?.value || 'Untitled document',content:richEditor?.text ?? textarea.value,...(richEditor?{editorJson:richEditor.json,goals:documentGoals}:{})};
+  const serialised=JSON.stringify({...updates,expectedRevision:documentRevisions.get(id) ?? 0});
+  // Synchronous extension-origin journal protects the last keystroke until acknowledgement.
+  try { localStorage.setItem(journalKey(id),serialised); } catch { /* beforeunload protects uncommitted edits */ }
+  pendingSaves++; setSaveStatus('Saving…');
+  const operation=saveChain.catch(()=>false).then(async()=>{
+    try {
+      const targetId=documentRedirects.get(id) ?? id;
+      const saved=await updateDocument(targetId,{...updates,expectedRevision:documentRevisions.get(targetId) ?? 0});
+      documentRevisions.set(targetId,saved.revision ?? 0);
+      try { if(localStorage.getItem(journalKey(id))===serialised)localStorage.removeItem(journalKey(id)); } catch {}
+      saveFailed=false; return true;
+    } catch(error) {
+      if(error instanceof DocumentConflictError){
+        documentRedirects.set(id,error.recoveryId);documentRevisions.set(error.recoveryId,error.revision);
+        if(activeDocumentId===id)activeDocumentId=error.recoveryId;
+        try{if(localStorage.getItem(journalKey(id))===serialised)localStorage.removeItem(journalKey(id));}catch{}
+        saveFailed=false;saveMessage='Saved as a recovered copy. Another tab changed the original.';setSaveStatus(saveMessage);
+        return true;
+      }
+      saveFailed=true;
+      setSaveStatus(error instanceof Error ? `Couldn’t save. ${error.message}` : 'Couldn’t save. Keep this tab open and try again.',true);
+      return false;
+    } finally { pendingSaves--; if(!pendingSaves && !saveFailed)setSaveStatus(saveMessage); }
+  });
+  saveChain=operation; return operation;
 }
-
-async function flushCurrentDocument() {
-  if (autoSaveTimeout) { clearTimeout(autoSaveTimeout); autoSaveTimeout = null; }
-  await saveCurrentDocument();
+async function flushCurrentDocument(): Promise<boolean> {
+  if(autoSaveTimeout){clearTimeout(autoSaveTimeout);autoSaveTimeout=null;}
+  if(!pendingSaves && saveFailed)await saveCurrentDocument();
+  while(pendingSaves){const latest=saveChain;await latest;if(latest===saveChain && !pendingSaves)break;}
+  return !saveFailed;
 }
 
 // ── Checker ──────────────────────────────────────────────────────
@@ -292,8 +330,8 @@ function triggerChecker() {
   // shows a stale verdict for text that has since changed.
   checkPending = true;
   incompleteHint = null;
-  updateWritingPulse();
-  checkTimeout = setTrackedTimeout(() => { void runChecker(); }, 1000);
+  renderSuggestions();
+  checkTimeout = setTrackedTimeout(() => { void runChecker(); }, 480);
 }
 
 function cancelActiveChecks(): void {
@@ -308,8 +346,9 @@ function cancelActiveChecks(): void {
 async function runChecker(options: { continueExisting?: boolean } = {}) {
   const textarea = document.getElementById('editor-textarea') as HTMLTextAreaElement;
   if (!textarea) return;
-  const text = textarea.value;
+  const text = richEditor?.text ?? textarea.value;
 
+  dismissed.update(text);
   if (!text.trim()) {
     activeSuggestions = [];
     checkerError = null;
@@ -341,7 +380,14 @@ async function runChecker(options: { continueExisting?: boolean } = {}) {
   latestRunId = runId;
   const documentHash = fnvHash(text);
   const settings = await loadSettings();
-  if (latestRunId !== runId || textarea.value !== text) return;
+  if (latestRunId !== runId || (richEditor?.text ?? textarea.value) !== text) return;
+  clearTimeout(resumeTimer);
+  if (settings.pauseUntil > Date.now()) {
+    resumeTimer = setTrackedTimeout(() => { if (activeDocumentId) void runChecker(); },
+      Math.min(900_000, settings.pauseUntil - Date.now()));
+  }
+  checkingDisabled=settings.pauseUntil > Date.now() || !settings.enabled || !Object.values(settings.categories).some(Boolean);
+  if (checkingDisabled) { checkPending=false;isChecking=false;checkedHash=null;activeSuggestions=[];checkerError=null;incompleteHint=null;workspaceContinuation=null;lastCheck=null;renderSuggestions();return; }
   const chunks = chunkText(text, settings.dialect);
   const savedContinuation =
     options.continueExisting === true
@@ -351,9 +397,7 @@ async function runChecker(options: { continueExisting?: boolean } = {}) {
       ? workspaceContinuation
       : null;
   if (!savedContinuation) workspaceContinuation = null;
-  const chunkLimit = providerUsesRemoteEndpoint(settings.provider.kind, settings.provider.baseUrl)
-    ? MAX_REMOTE_CHUNKS_PER_RUN
-    : MAX_LOCAL_CHUNKS_PER_RUN;
+  const chunkLimit = settings.checkingMode === 'offline' ? Number.MAX_SAFE_INTEGER : MAX_LOCAL_CHUNKS_PER_RUN;
   const batchStart = savedContinuation?.nextChunkIndex ?? 0;
   const batchEnd = Math.min(chunks.length, batchStart + chunkLimit);
 
@@ -416,6 +460,7 @@ async function runChecker(options: { continueExisting?: boolean } = {}) {
     renderSuggestions();
   };
 
+  const previews = new Map<string, Suggestion[]>();
   let nextChunkIndex = batchStart;
   const dispatchNext = (): void => {
     if (latestRunId !== runId) return;
@@ -427,8 +472,21 @@ async function runChecker(options: { continueExisting?: boolean } = {}) {
       const requestId = crypto.randomUUID();
       activeRequestIds.add(requestId);
       checkerClient.check(requestId, chunk.hash, chunk.text, (response) => {
-        activeRequestIds.delete(requestId);
+        if (response.t === 'assistance') return;
         if (latestRunId !== runId) return;
+        if (response.t === 'result' && response.provisional) {
+          previews.set(requestId, response.issues.map(issue => ({
+            ...issue, id: issue.id + '@' + (chunk.docOffset + issue.start),
+            start: chunk.docOffset + issue.start, end: chunk.docOffset + issue.end,
+          })));
+          activeSuggestions = [...merged, ...Array.from(previews.values()).flat()]
+            .filter(issue => issue.type !== 'spelling' || !ignoredDocumentWords.has(spellingWordKey(issue.original)))
+            .sort((a,b) => a.start - b.start);
+          renderSuggestions();
+          return;
+        }
+        previews.delete(requestId);
+        activeRequestIds.delete(requestId);
         if (response.t === 'error') {
           const remainingIds = [...activeRequestIds];
           activeRequestIds.clear();
@@ -445,6 +503,7 @@ async function runChecker(options: { continueExisting?: boolean } = {}) {
           return;
         }
 
+        lastCoverage = response.coverage ?? 'ai-assisted';
         model = response.model || model;
         if (response.incomplete?.hint && !mergedIncomplete) {
           mergedIncomplete = response.incomplete.hint;
@@ -468,7 +527,7 @@ async function runChecker(options: { continueExisting?: boolean } = {}) {
         remaining--;
         dispatchNext();
         finish();
-      });
+      }, documentGoals);
     }
   };
 
@@ -493,12 +552,37 @@ function renderConnectionFailed() {
 }
 
 // ── Suggestions rendering ────────────────────────────────────────
+function selectSuggestion(id: string | null, revealText = false): void {
+  const issue=activeSuggestions.find(s=>s.id===id);
+  const next=issue?.id ?? null;
+  if(next===null && selectedSuggestionId===null)return;
+  selectedSuggestionId=next;
+  if(issue){
+    document.querySelector<HTMLButtonElement>('[data-review="suggestions"]')?.click();
+    if(activeFilter!=='all' && activeFilter!==issue.type)document.querySelector<HTMLButtonElement>('[data-filter="all"]')?.click();
+    document.getElementById('editor-container')?.classList.add('review-open');
+    document.getElementById('btn-review-toggle')?.setAttribute('aria-expanded','true');
+    if(revealText)richEditor?.selectIssue(issue);
+  }
+  document.querySelectorAll<HTMLElement>('.suggestion-card').forEach(card=>{
+    const selected=card.dataset.id===next;
+    card.classList.toggle('highlighted',selected);
+    if(selected)card.setAttribute('aria-current','true');else card.removeAttribute('aria-current');
+    if(selected && !revealText)card.scrollIntoView({block:'nearest',behavior:'instant'});
+  });
+  richEditor?.decorate(activeSuggestions,selectedSuggestionId);
+}
+
 function renderSuggestions() {
   const list = document.getElementById('suggestions-list');
   const emptyEl = document.getElementById('suggestions-empty');
   const idleEl = document.getElementById('suggestions-idle');
   const overlay = document.getElementById('underline-overlay');
   if (!list) return;
+  activeSuggestions = activeSuggestions.filter(issue => !dismissed.has(issue));
+  if(!activeSuggestions.some(s=>s.id===selectedSuggestionId))selectedSuggestionId=null;
+  // Clear stale editor marks even when rendering an empty or error state.
+  richEditor?.decorate(activeSuggestions,selectedSuggestionId);
   list.innerHTML = '';
   if (overlay) overlay.innerHTML = '';
 
@@ -523,8 +607,8 @@ function renderSuggestions() {
         <button class="btn-error-settings btn-ghost btn-sm">Provider settings</button>
       </div>`;
     errorCard.querySelector('.btn-retry-check')?.addEventListener('click', forceCheckerFromCurrentProgress);
-    errorCard.querySelector('.btn-error-settings')?.addEventListener('click', () => {
-      void flushCurrentDocument();
+    errorCard.querySelector('.btn-error-settings')?.addEventListener('click', async () => {
+      if(!await flushCurrentDocument())return;
       hideEditor();
       showSettings();
     });
@@ -572,8 +656,8 @@ function renderSuggestions() {
         <button class="btn-error-settings btn-ghost btn-sm">Provider settings</button>
       </div>`;
     card.querySelector('.btn-retry-check')?.addEventListener('click', forceCheckerFromCurrentProgress);
-    card.querySelector('.btn-error-settings')?.addEventListener('click', () => {
-      void flushCurrentDocument();
+    card.querySelector('.btn-error-settings')?.addEventListener('click', async () => {
+      if(!await flushCurrentDocument())return;
       hideEditor();
       showSettings();
     });
@@ -600,8 +684,8 @@ function renderSuggestions() {
         <button class="btn-error-settings btn-ghost btn-sm">Change model</button>
       </div>`;
     card.querySelector('.btn-retry-check')?.addEventListener('click', forceCheckerFromCurrentProgress);
-    card.querySelector('.btn-error-settings')?.addEventListener('click', () => {
-      void flushCurrentDocument();
+    card.querySelector('.btn-error-settings')?.addEventListener('click', async () => {
+      if(!await flushCurrentDocument())return;
       hideEditor();
       showSettings();
     });
@@ -616,30 +700,35 @@ function renderSuggestions() {
         ? 'Writing looks clear. Inkwell will keep monitoring as you type.'
         : `No ${activeFilter} suggestions in this document.`;
     }
-    if (emptyEl) emptyEl.style.display = incompleteHint || workspaceContinuation ? 'none' : 'flex';
+    const fresh = document.getElementById('writing-pulse')?.dataset.state === 'clear';
+    if(emptyCopy && fresh && lastCoverage==='offline')emptyCopy.textContent='No issues found by offline spelling and grammar rules. AI review is optional.';
+    if (emptyEl) emptyEl.style.display = !fresh || incompleteHint || workspaceContinuation ? 'none' : 'flex';
     return;
   }
   if (emptyEl) emptyEl.style.display = 'none';
 
   filtered.forEach((issue) => {
     const card = document.createElement('div');
-    card.className = `suggestion-card ${issue.type}`;
+    card.className = `suggestion-card ${issue.type}${issue.id===selectedSuggestionId?' highlighted':''}`;
     card.setAttribute('role', 'listitem');
     card.dataset.id = issue.id;
+    if(issue.id===selectedSuggestionId)card.setAttribute('aria-current','true');
     card.innerHTML = `
+      <div class="suggestion-heading"><strong class="suggestion-explanation">${esc(issue.explanation)}</strong><button type="button" class="btn-locate-suggestion" aria-label="Show ${esc(issue.original)} in text" title="Show in text">↗</button></div>
+      <div class="suggestion-original"><del>${esc(issue.original)}</del> <span aria-hidden="true">→</span> <ins>${esc(issue.replacement)}</ins></div>
       <div class="suggestion-type">${esc(issue.type)}</div>
-      <div class="suggestion-original"><del>${esc(issue.original)}</del> → <ins>${esc(issue.replacement)}</ins></div>
-      <div class="suggestion-explanation">${esc(issue.explanation)}</div>
       <div class="suggestion-actions">
         <button type="button" class="btn-accept-suggestion">Accept</button>
         <button type="button" class="btn-dismiss-suggestion">Dismiss</button>
-        ${issue.type === 'spelling' ? `
-          <button type="button" class="btn-add-dictionary">Add to dictionary</button>
+        ${issue.type === 'spelling' && /^[\p{L}]+(?:['’\-][\p{L}]+)*$/u.test(issue.original) && issue.original.length<=80 ? `
+          <button type="button" class="btn-add-dictionary" title="Add to dictionary" aria-label="Add to dictionary">Add to dictionary</button>
           <button type="button" class="btn-ignore-all">Ignore all</button>
         ` : ''}
       </div>`;
 
     card.querySelector('.btn-accept-suggestion')?.addEventListener('click', () => acceptSuggestion(issue));
+    card.querySelector('.btn-locate-suggestion')?.addEventListener('click',()=>selectSuggestion(issue.id,true));
+    card.addEventListener('click',event=>{if(!(event.target as Element).closest('button'))selectSuggestion(issue.id,true);});
     card.querySelector('.btn-dismiss-suggestion')?.addEventListener('click', () => dismissSuggestion(issue.id));
     card.querySelector<HTMLButtonElement>('.btn-add-dictionary')?.addEventListener('click', (event) => {
       void addSpellingToDictionary(issue, event.currentTarget as HTMLButtonElement);
@@ -648,11 +737,12 @@ function renderSuggestions() {
     list.appendChild(card);
   });
 
-  renderUnderlines(filtered);
+  renderUnderlines(activeSuggestions);
 }
 
 // ── Squiggly underlines (mirror-measured, scroll-synced) ────────
 function renderUnderlines(issues: Suggestion[]) {
+  if(richEditor){richEditor.decorate(issues,selectedSuggestionId);return;}
   const overlay = document.getElementById('underline-overlay');
   const textarea = document.getElementById('editor-textarea') as HTMLTextAreaElement | null;
   if (!overlay) return;
@@ -683,14 +773,7 @@ function renderUnderlines(issues: Suggestion[]) {
         underline.style.top = '0px';
         underline.style.width = '0px';
       }
-      underline.addEventListener('click', () => {
-        document.querySelectorAll('.suggestion-card').forEach((c) => c.classList.remove('highlighted'));
-        const targetCard = document.querySelector(`.suggestion-card[data-id="${issue.id}"]`);
-        if (targetCard) {
-          targetCard.classList.add('highlighted');
-          targetCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        }
-      });
+      underline.addEventListener('click', () => selectSuggestion(issue.id));
       overlay.appendChild(underline);
     }
   });
@@ -702,10 +785,7 @@ function scheduleUnderlineRepaint() {
   underlineRepaintScheduled = true;
   requestAnimationFrame(() => {
     underlineRepaintScheduled = false;
-    const filtered = activeFilter === 'all'
-      ? activeSuggestions
-      : activeSuggestions.filter((s) => s.type === activeFilter);
-    renderUnderlines(filtered);
+    renderUnderlines(activeSuggestions);
   });
 }
 
@@ -726,17 +806,19 @@ function updateCheckProvenance() {
 }
 
 function updateWritingPulse() {
+  updateReviewActivity();
   const pulse = document.getElementById('writing-pulse');
   const textarea = document.getElementById('editor-textarea') as HTMLTextAreaElement | null;
   if (!pulse) return;
 
   const count = activeSuggestions.length;
-  const text = textarea?.value ?? '';
+  const text = richEditor?.text ?? textarea?.value ?? '';
   const hasText = Boolean(text.trim());
   // "Clear" may only be claimed for text that was actually checked.
   const verdictMatchesText = hasText && checkedHash !== null && checkedHash === fnvHash(text);
 
-  if (checkerError) {
+  if(checkingDisabled){pulse.textContent='Checking is switched off';pulse.dataset.state='disabled';}
+  else if (checkerError) {
     pulse.textContent = 'Checker unavailable';
     pulse.dataset.state = 'error';
   } else if (isChecking || checkPending) {
@@ -752,7 +834,7 @@ function updateWritingPulse() {
     pulse.textContent = 'Needs a closer look';
     pulse.dataset.state = 'partial';
   } else if (count === 0) {
-    pulse.textContent = 'Writing looks clear';
+    pulse.textContent = lastCoverage === 'offline' ? 'Offline check complete' : 'No issues found';
     pulse.dataset.state = 'clear';
   } else {
     pulse.textContent = `${count} suggestion${count === 1 ? '' : 's'} to review`;
@@ -789,6 +871,7 @@ function pushUndo(textarea: HTMLTextAreaElement) {
 }
 
 function undoLastFix() {
+  if(richEditor){richEditor.undo();return;}
   const textarea = document.getElementById('editor-textarea') as HTMLTextAreaElement;
   const snap = undoStack.pop();
   if (!textarea || !snap) return;
@@ -802,17 +885,18 @@ function undoLastFix() {
 /** Keeps the Fix all / Undo controls in step with what is actually possible. */
 function updateEditActions() {
   const undo = document.getElementById('btn-undo') as HTMLButtonElement | null;
-  if (undo) undo.disabled = undoStack.length === 0;
+  if (undo) undo.disabled = richEditor ? !richEditor.editor.can().undo() : undoStack.length === 0;
 
   const fixAll = document.getElementById('btn-fix-all') as HTMLButtonElement | null;
   if (fixAll) {
-    const count = activeSuggestions.length;
-    fixAll.hidden = count === 0;
-    fixAll.textContent = `Fix all ${count}`;
+    const count = activeSuggestions.filter(s=>s.type!=='style').length;
+    fixAll.hidden = count < 2;
+    fixAll.textContent = 'Review all (' + count + ')';
   }
 }
 
 function acceptSuggestion(issue: Suggestion) {
+  if(richEditor){if(richEditor.apply([issue])){activeSuggestions=activeSuggestions.filter(s=>s.id!==issue.id);renderSuggestions();}return;}
   const textarea = document.getElementById('editor-textarea') as HTMLTextAreaElement;
   if (!textarea) return;
   // Snapshot before the edit so Undo can put it back even when the browser's
@@ -831,6 +915,7 @@ function acceptSuggestion(issue: Suggestion) {
 
 /** Applies every current suggestion as one undoable step. */
 function fixAllSuggestions() {
+  if(richEditor){showBatchReview();return;}
   const textarea = document.getElementById('editor-textarea') as HTMLTextAreaElement;
   if (!textarea || activeSuggestions.length === 0) return;
   pushUndo(textarea);
@@ -856,7 +941,8 @@ function fixAllSuggestions() {
 }
 
 function dismissSuggestion(id: string) {
-  activeSuggestions = activeSuggestions.filter((s) => s.id !== id);
+  const issue = activeSuggestions.find(item => item.id === id);
+  if (issue) dismissed.add(issue);
   renderSuggestions();
 }
 
@@ -864,7 +950,9 @@ function dismissSuggestion(id: string) {
 function handleTextareaInput() {
   const textarea = document.getElementById('editor-textarea') as HTMLTextAreaElement;
   if (!textarea) return;
-  const text = textarea.value;
+  const text = richEditor?.text ?? textarea.value;
+  dismissed.update(text);
+  updateEditActions();
   updateWordCount(text);
   updateScorePill(text);
   triggerAutoSave();
@@ -873,6 +961,7 @@ function handleTextareaInput() {
 
 // ── View switching (using style.display for test compatibility) ──
 function showDocList() {
+  document.title = 'My Inkwell';
   const docList = document.getElementById('document-list');
   const documentIndexHeading = document.querySelector<HTMLElement>('.document-index-heading');
   const trashList = document.getElementById('trash-list');
@@ -893,14 +982,16 @@ function showDocList() {
   const searchRow = document.getElementById('hub-search-row');
   if (searchRow) searchRow.style.display = 'flex';
 
-  ['nav-active-docs', 'nav-trash', 'nav-settings'].forEach((id) =>
-    document.getElementById(id)?.classList.remove('active')
-  );
+  ['nav-active-docs', 'nav-trash', 'nav-settings'].forEach((id) => {
+    document.getElementById(id)?.classList.remove('active');
+    document.getElementById(id)?.removeAttribute('aria-current');
+  });
   document.getElementById('nav-active-docs')?.classList.add('active');
   document.getElementById('nav-active-docs')?.setAttribute('aria-current', 'page');
 }
 
 function showTrashList() {
+  document.title = 'Trash | My Inkwell';
   const docList = document.getElementById('document-list');
   const documentIndexHeading = document.querySelector<HTMLElement>('.document-index-heading');
   const trashList = document.getElementById('trash-list');
@@ -921,14 +1012,16 @@ function showTrashList() {
   const searchRow = document.getElementById('hub-search-row');
   if (searchRow) searchRow.style.display = 'flex';
 
-  ['nav-active-docs', 'nav-trash', 'nav-settings'].forEach((id) =>
-    document.getElementById(id)?.classList.remove('active')
-  );
+  ['nav-active-docs', 'nav-trash', 'nav-settings'].forEach((id) => {
+    document.getElementById(id)?.classList.remove('active');
+    document.getElementById(id)?.removeAttribute('aria-current');
+  });
   document.getElementById('nav-trash')?.classList.add('active');
   document.getElementById('nav-trash')?.setAttribute('aria-current', 'page');
 }
 
 function showSettings() {
+  document.title = 'Settings | My Inkwell';
   const docList = document.getElementById('document-list');
   const documentIndexHeading = document.querySelector<HTMLElement>('.document-index-heading');
   const trashList = document.getElementById('trash-list');
@@ -951,15 +1044,23 @@ function showSettings() {
   const searchRow = document.getElementById('hub-search-row');
   if (searchRow) searchRow.style.display = 'none';
 
-  ['nav-active-docs', 'nav-trash', 'nav-settings'].forEach((id) =>
-    document.getElementById(id)?.classList.remove('active')
-  );
+  ['nav-active-docs', 'nav-trash', 'nav-settings'].forEach((id) => {
+    document.getElementById(id)?.classList.remove('active');
+    document.getElementById(id)?.removeAttribute('aria-current');
+  });
   document.getElementById('nav-settings')?.classList.add('active');
   document.getElementById('nav-settings')?.setAttribute('aria-current', 'page');
 }
 
+function updateDocumentTabTitle() {
+  if (!activeDocumentId) return;
+  const title = (document.getElementById('editor-title') as HTMLInputElement | null)?.value.trim();
+  document.title = `${title || 'Untitled document'} | My Inkwell`;
+}
+
 /** Opens the focused editor workspace: the docs hub is replaced, not stacked. */
 function showEditor() {
+  documentSidebar?.setCurrent(activeDocumentId);
   const editor = document.getElementById('editor-container');
   if (editor) editor.style.display = 'flex';
   const hub = document.querySelector<HTMLElement>('.hub-view');
@@ -969,6 +1070,9 @@ function showEditor() {
 }
 
 function hideEditor() {
+  document.title = 'My Inkwell';
+  documentSidebar?.setCurrent(null);
+  documentSelection++;
   const editor = document.getElementById('editor-container');
   if (editor) editor.style.display = 'none';
   const hub = document.querySelector<HTMLElement>('.hub-view');
@@ -976,31 +1080,50 @@ function hideEditor() {
 }
 
 /**
- * Back to the docs hub. The view switches synchronously; the pending edit is
- * flushed in the background (it captures the document id before we clear it).
+ * Save pending edits before leaving the document for the docs hub.
  */
-function closeEditor(): Promise<void> {
-  const pendingSave = flushCurrentDocument();
-  activeDocumentId = null;
-  hideEditor();
-  showDocList();
-  return pendingSave.then(() => renderDocLists());
+async function closeEditor(): Promise<void> {
+  if(!await flushCurrentDocument())return;
+  invalidateAssistance();cancelActiveChecks(); activeDocumentId=null; hideEditor(); showDocList(); await renderDocLists();
 }
 
 // ── Document selection ───────────────────────────────────────────
 export async function selectDocument(id: string) {
-  if (activeDocumentId && activeDocumentId !== id) await flushCurrentDocument();
-  activeDocumentId = id;
+  const selection=++documentSelection;
+  if (activeDocumentId && !await flushCurrentDocument()) return;
+  invalidateAssistance();
+  cancelActiveChecks();
+  documentRedirects.clear();
+  dismissed.clear();
+  clearTimeout(resumeTimer);
   ignoredDocumentWords.clear();
 
   try {
     const doc = await getDocument(id);
+    if(selection!==documentSelection)return;
     if (doc && !doc.inTrash) {
+      const goals=doc.goals ?? (await loadSettings()).writingGoals;
+      if(selection!==documentSelection)return;
+      if(richEditor && doc.content.length>400_000){
+        activeDocumentId=null;hideEditor();showDocList();
+        const notice=document.getElementById('import-status');
+        if(notice){notice.hidden=false;notice.textContent='This archived draft exceeds the 400,000-character editor limit. Its complete original is safe in storage and backups. ';const download=document.createElement('button');download.className='btn-ghost';download.textContent='Download complete text';download.addEventListener('click',()=>exportDocument('txt',doc.title,doc.content));notice.append(download);}
+        return;
+      }
+      // Load before switching identity. A rejected import must never reuse another draft's text.
+      if(richEditor)richEditor.load(doc.content,doc.editorJson);
+      activeDocumentId=id;
+      showDocList();
       showEditor();
       const titleEl = document.getElementById('editor-title') as HTMLInputElement;
       const textarea = document.getElementById('editor-textarea') as HTMLTextAreaElement;
       if (titleEl) titleEl.value = doc.title;
-      if (textarea) textarea.value = doc.content;
+      updateDocumentTabTitle();
+      documentRevisions.set(id,doc.revision ?? 0);
+      documentGoals=goals;
+      if (textarea) textarea.value = richEditor?.text ?? doc.content;
+      saveFailed=false; saveMessage='Saved';setSaveStatus(saveMessage);
+      refreshGoalControls();
       updateWordCount(doc.content);
       updateScorePill(doc.content);
       // A new document carries no verdict, and no undo history from the last.
@@ -1017,7 +1140,7 @@ export async function selectDocument(id: string) {
     } else {
       hideEditor();
     }
-  } catch (e) { console.error('selectDocument failed:', e); }
+  } catch (e) { console.error('selectDocument failed:', e);activeDocumentId=null;hideEditor();showDocList();const notice=document.getElementById('import-status');if(notice){notice.hidden=false;notice.textContent='Could not open this document safely. The stored original is unchanged. Download a backup from Settings to retain a copy.';} }
 
   await renderDocLists();
 }
@@ -1025,6 +1148,7 @@ export async function selectDocument(id: string) {
 // ── Trash operations ─────────────────────────────────────────────
 async function trashDoc(id: string) {
   try {
+    if(activeDocumentId===id && !await flushCurrentDocument())return;
     await moveToTrash(id);
     if (activeDocumentId === id) {
       activeDocumentId = null;
@@ -1057,7 +1181,9 @@ async function emptyTrash() {
 }
 
 // ── Render doc lists ─────────────────────────────────────────────
+let documentListRender=0;
 export async function renderDocLists() {
+  const render=++documentListRender;
   const docListEl   = document.getElementById('document-list');
   const trashListEl = document.getElementById('trash-list');
   const docsEmptyEl = document.getElementById('docs-empty');
@@ -1065,12 +1191,13 @@ export async function renderDocLists() {
   const searchInput = document.getElementById('search-docs') as HTMLInputElement;
   const query = searchInput?.value.toLowerCase() || '';
 
-  if (docListEl) docListEl.innerHTML = '';
-  if (trashListEl) trashListEl.innerHTML = '';
 
   try {
     const metadata = await getDocumentsMetadata();
+    if(render!==documentListRender)return;
+    docListEl?.replaceChildren();trashListEl?.replaceChildren();
     let activeDocs = metadata.filter((m) => !m.inTrash);
+    documentSidebar?.updateDocuments(activeDocs);
     let trashDocs  = metadata.filter((m) => m.inTrash);
     if (query) activeDocs = activeDocs.filter((d) => d.title.toLowerCase().includes(query));
 
@@ -1085,6 +1212,7 @@ export async function renderDocLists() {
         item.setAttribute('role', 'listitem');
         const updated = new Date(doc.updatedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
         item.innerHTML = `
+          <div class="doc-card-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
           <div class="doc-card-actions">
             <button class="btn-card-trash btn-trash-doc" title="Move to trash" aria-label="Move '${esc(doc.title)}' to trash">
               <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -1092,7 +1220,7 @@ export async function renderDocLists() {
               </svg>
             </button>
           </div>
-          <div class="doc-title doc-card-title">${esc(doc.title)}</div>
+          <button type="button" class="doc-title doc-card-title">${esc(doc.title)}</button>
           <div class="doc-snippet doc-card-snippet">${esc(doc.snippet || '')}</div>
           <div class="doc-card-meta">Edited ${updated}</div>`;
         item.querySelector('.doc-title')?.addEventListener('click', () => void selectDocument(doc.id));
@@ -1132,58 +1260,14 @@ export async function renderDocLists() {
 // ── Settings ─────────────────────────────────────────────────────
 function settingsEls() {
   return {
-    kindEl:     document.getElementById('settings-provider-kind') as HTMLSelectElement | null,
     modelEl:    document.getElementById('settings-provider-model') as HTMLInputElement | null,
     strictEl:   document.getElementById('settings-strictness') as HTMLSelectElement | null,
     spellingEl: document.getElementById('settings-categories-spelling') as HTMLInputElement | null,
     grammarEl:  document.getElementById('settings-categories-grammar') as HTMLInputElement | null,
     punctEl:    document.getElementById('settings-categories-punctuation') as HTMLInputElement | null,
     styleEl:    document.getElementById('settings-categories-style') as HTMLInputElement | null,
-    keyField:   document.getElementById('settings-api-key-field') as HTMLElement | null,
-    keyInput:   document.getElementById('settings-api-key') as HTMLInputElement | null,
-    removeKey:  document.getElementById('settings-remove-key') as HTMLButtonElement | null,
-    keyHelp:    document.getElementById('settings-key-help') as HTMLElement | null,
-    keyHelpLink: document.getElementById('settings-key-help-link') as HTMLAnchorElement | null,
-    cloudNotice: document.getElementById('settings-cloud-notice') as HTMLElement | null,
     statusEl:   document.getElementById('settings-status') as HTMLElement | null,
   };
-}
-
-function selectedSettingsKind(): ProviderKind {
-  const value = settingsEls().kindEl?.value as ProviderKind | undefined;
-  return value && PROVIDER_KINDS.includes(value) ? value : 'ollama';
-}
-
-async function updateProviderUi(): Promise<void> {
-  const { keyField, keyInput, removeKey, keyHelp, keyHelpLink, cloudNotice } = settingsEls();
-  const kind = selectedSettingsKind();
-  if (keyField) keyField.hidden = kind === 'ollama';
-  if (cloudNotice) {
-    try {
-      const settings = await loadSettings();
-      const baseUrl = kind === settings.provider.kind
-        ? settings.provider.baseUrl
-        : DEFAULT_BASE_URLS[kind];
-      cloudNotice.hidden = !providerUsesRemoteEndpoint(kind, baseUrl);
-    } catch {
-      cloudNotice.hidden = false;
-    }
-  }
-  if (keyHelp && keyHelpLink) {
-    const helpUrl = KEY_HELP_URLS[kind];
-    if (helpUrl) {
-      keyHelpLink.href = helpUrl;
-      keyHelpLink.textContent = `Create a free ${PROVIDER_LABELS[kind]} key ↗`;
-      keyHelp.hidden = false;
-    } else {
-      keyHelp.hidden = true;
-    }
-  }
-  try {
-    const saved = await hasSecret(kind);
-    if (keyInput) keyInput.placeholder = saved ? 'Saved — leave blank to keep it' : 'Paste your key';
-    if (removeKey) removeKey.hidden = !saved;
-  } catch { /* storage unavailable */ }
 }
 
 function showSettingsStatus(tone: 'ok' | 'error' | 'busy', message: string): void {
@@ -1193,34 +1277,45 @@ function showSettingsStatus(tone: 'ok' | 'error' | 'busy', message: string): voi
   statusEl.setAttribute('data-tone', tone);
 }
 
+let settingsProvider: Settings['provider'] | undefined;
+let settingsModelPicker: ReturnType<typeof bindModelPicker> | undefined;
+let settingsModelGeneration = 0;
+function updateCheckingModeUi(): void {
+  const offline = (document.getElementById('settings-checking-mode') as HTMLSelectElement|null)?.value === 'offline';
+  const card=document.getElementById('settings-provider-card');if(card)card.hidden=offline;
+}
 async function refreshSettingsValues(): Promise<void> {
   try {
     const settings = await loadSettings();
-    const { kindEl, modelEl, strictEl, spellingEl, grammarEl, punctEl, styleEl } = settingsEls();
-    if (kindEl) kindEl.value = settings.provider.kind;
+    const providerChanged = settingsProvider?.baseUrl !== settings.provider.baseUrl;
+    settingsProvider=settings.provider;
+    const { modelEl, strictEl, spellingEl, grammarEl, punctEl, styleEl } = settingsEls();
+    const mode=document.getElementById('settings-checking-mode') as HTMLSelectElement|null;if(mode)mode.value=settings.checkingMode;
     if (modelEl) modelEl.value = settings.provider.model;
+    if (providerChanged) { settingsModelPicker?.reset(); settingsModelGeneration++; }
+    else settingsModelPicker?.sync();
     if (strictEl) strictEl.value = settings.strictness;
     if (spellingEl) spellingEl.checked = settings.categories.spelling;
     if (grammarEl) grammarEl.checked = settings.categories.grammar;
     if (punctEl) punctEl.checked = settings.categories.punctuation;
     if (styleEl) styleEl.checked = settings.categories.style;
-    await updateProviderUi();
+    updateCheckingModeUi();
   } catch (e) { console.error('refreshSettingsValues failed:', e); }
 }
 
-/** Saves the settings form (including a pasted API key). Returns success. */
 async function persistSettingsForm(): Promise<boolean> {
   try {
+    const kind = 'ollama';
+    const mode = (document.getElementById('settings-checking-mode') as HTMLSelectElement|null)?.value === 'offline' ? 'offline' : 'ai-assisted';
+    const endpoint=validateProviderEndpoint(kind,settingsProvider?.kind===kind?settingsProvider.baseUrl:DEFAULT_BASE_URLS[kind]);
     const settings = await loadSettings();
-    const { modelEl, strictEl, spellingEl, grammarEl, punctEl, styleEl, keyInput } = settingsEls();
-    const kind = selectedSettingsKind();
+    const { modelEl, strictEl, spellingEl, grammarEl, punctEl, styleEl } = settingsEls();
     const updated: Settings = {
       ...settings,
-      provider: {
+      checkingMode: mode,
+      provider: mode==='offline' ? settings.provider : {
         kind,
-        // A provider switch gets that provider's official address; custom
-        // addresses for the same provider are kept (set in options).
-        baseUrl: kind === settings.provider.kind ? settings.provider.baseUrl : DEFAULT_BASE_URLS[kind],
+        baseUrl: endpoint.baseUrl,
         model: modelEl?.value.trim() || DEFAULT_MODELS[kind],
       },
       strictness: (strictEl?.value || 'standard') as Settings['strictness'],
@@ -1232,12 +1327,7 @@ async function persistSettingsForm(): Promise<boolean> {
       },
     };
     await saveSettings(updated);
-    const key = keyInput?.value.trim();
-    if (key) {
-      await saveSecret(kind, key);
-      if (keyInput) keyInput.value = '';
-    }
-    await updateProviderUi();
+    settingsProvider=updated.provider;
     return true;
   } catch (e) {
     console.error(e);
@@ -1247,19 +1337,11 @@ async function persistSettingsForm(): Promise<boolean> {
 }
 
 function bindSettingsEvents(): void {
-  const { kindEl, modelEl } = settingsEls();
-
-  kindEl?.addEventListener('change', () => {
-    const previous = (kindEl.dataset.currentKind || 'ollama') as ProviderKind;
-    const kind = selectedSettingsKind();
-    // Only replace the model if the user hadn't customised it for the
-    // previous provider.
-    if (modelEl && (modelEl.value.trim() === '' || modelEl.value.trim() === DEFAULT_MODELS[previous])) {
-      modelEl.value = DEFAULT_MODELS[kind];
-    }
-    kindEl.dataset.currentKind = kind;
-    void updateProviderUi();
-  });
+  document.getElementById('local-setup')?.addEventListener('click', () => void chrome.runtime.openOptionsPage());
+  const { modelEl } = settingsEls();
+  const modelSelect = document.getElementById('settings-model-list') as HTMLSelectElement | null;
+  if (modelEl && modelSelect) settingsModelPicker = bindModelPicker(modelEl, modelSelect);
+  document.getElementById('settings-checking-mode')?.addEventListener('change', () => { settingsModelPicker?.reset(); settingsModelGeneration++; updateCheckingModeUi(); });
 
   document.getElementById('settings-save-btn')?.addEventListener('click', () => {
     void (async () => {
@@ -1267,58 +1349,41 @@ function bindSettingsEvents(): void {
     })();
   });
 
-  document.getElementById('settings-remove-key')?.addEventListener('click', () => {
-    void (async () => {
-      try {
-        await saveSecret(selectedSettingsKind(), null);
-        await updateProviderUi();
-        showSettingsStatus('ok', 'API key removed from this device.');
-      } catch (e) { console.error(e); }
-    })();
-  });
-
   document.getElementById('settings-fetch-models')?.addEventListener('click', () => {
+    if((document.getElementById('settings-checking-mode') as HTMLSelectElement|null)?.value==='offline')return;
     void (async () => {
+      const generation = settingsModelGeneration;
+      settingsModelPicker?.reset();
       const fetchBtn = document.getElementById('settings-fetch-models') as HTMLButtonElement | null;
       if (fetchBtn) fetchBtn.disabled = true;
-      showSettingsStatus('busy', 'Saving and fetching models…');
-      if (!(await persistSettingsForm())) {
-        if (fetchBtn) fetchBtn.disabled = false;
-        return;
-      }
-      const result = await sendTyped({ t: 'listModels' }).catch(() => ({
+      showSettingsStatus('busy', 'Looking for local models…');
+      const setupUrl = settingsProvider?.baseUrl || DEFAULT_BASE_URLS.ollama;
+      const result = await sendTyped({ t: 'listModels', setupUrl }).catch(() => ({
         ok: false as const,
         code: 'network' as const,
         hint: 'Could not reach the background service.',
       }));
       if (fetchBtn) fetchBtn.disabled = false;
-      const datalist = document.getElementById('settings-model-list') as HTMLDataListElement | null;
+      if (generation !== settingsModelGeneration) return;
       if (!result.ok) {
         showSettingsStatus('error', result.hint);
         return;
       }
-      datalist?.replaceChildren(
-        ...result.models.map((m) => {
-          const opt = document.createElement('option');
-          opt.value = m;
-          return opt;
-        }),
-      );
+      settingsModelPicker?.showModels(result.models);
       showSettingsStatus(
         'ok',
         result.models.length > 0
-          ? `${result.models.length} model${result.models.length === 1 ? '' : 's'} available — start typing in the model box to pick one.`
+          ? `${result.models.length} model${result.models.length === 1 ? '' : 's'} available. Choose one from the Model dropdown, then save.`
           : 'The server responded but listed no models.',
       );
     })();
   });
 
   document.getElementById('settings-test-btn')?.addEventListener('click', () => {
+    if((document.getElementById('settings-checking-mode') as HTMLSelectElement|null)?.value==='offline')return;
     void (async () => {
       const testBtn = document.getElementById('settings-test-btn') as HTMLButtonElement | null;
       if (testBtn) testBtn.disabled = true;
-      // The background tests the SAVED config, so persist the form (including
-      // a freshly pasted key) first — otherwise we'd test the old provider.
       showSettingsStatus('busy', 'Saving and testing…');
       if (!(await persistSettingsForm())) {
         if (testBtn) testBtn.disabled = false;
@@ -1433,8 +1498,6 @@ function bindStorageEvents(): void {
 
 async function initSettings() {
   await refreshSettingsValues();
-  const { kindEl } = settingsEls();
-  if (kindEl) kindEl.dataset.currentKind = selectedSettingsKind();
   await refreshStorageUi().catch(() => {});
 }
 
@@ -1491,24 +1554,34 @@ async function importFiles(files: FileList | File[]) {
   importing = true;
   try {
     let lastId: string | null = null;
+    let failed = false;
     for (const file of list) {
       try {
         const result = await importFile(file, (message) => showImportStatus('busy', message));
         const doc = await createDocument(result.title, result.text);
+        if(result.editorJson)await updateDocument(doc.id,{content:result.text,editorJson:result.editorJson,expectedRevision:doc.revision ?? 0});
         lastId = doc.id;
         const notice = result.notices.length ? ` ${result.notices.join(' ')}` : '';
         showImportStatus('ok', `Imported “${result.title}”.${notice}`);
       } catch (err) {
-        const message = err instanceof ImportError ? err.message : 'Inkwell couldn’t read that file.';
+        failed = true;
+        const message = err instanceof ImportError || err instanceof ReaderUnavailableError ? err.message : 'Inkwell couldn’t read that file.';
         showImportStatus('error', `${file.name}: ${message}`);
         console.error('Import failed:', err);
+        if (err instanceof ReaderUnavailableError) {
+          const reload = document.createElement('button');
+          reload.type = 'button'; reload.className = 'btn-ghost'; reload.textContent = 'Save and reload';
+          reload.addEventListener('click', async () => { if (await flushCurrentDocument()) location.reload(); });
+          document.getElementById('import-status')?.append(reload);
+          break;
+        }
       }
     }
     await renderDocLists();
     // Open the last successful import so the check starts straight away.
     if (lastId) {
       await selectDocument(lastId);
-      clearImportStatus(6000);
+      if (!failed) clearImportStatus(6000);
     }
   } finally {
     importing = false;
@@ -1557,6 +1630,7 @@ function initImport() {
 
 // ── New document helper ──────────────────────────────────────────
 async function newDocument() {
+  if(!await flushCurrentDocument())return;
   try {
     const doc = await createDocument('Untitled Document', '');
     await selectDocument(doc.id);
@@ -1569,6 +1643,8 @@ function initConsentedDashboard() {
   activeDocumentId = null;
   activeSuggestions = [];
   activeFilter = 'all';
+  dismissed.clear();
+  clearTimeout(resumeTimer);
   ignoredDocumentWords.clear();
   latestRunId = null;
   activeRequestIds.clear();
@@ -1588,6 +1664,13 @@ function initConsentedDashboard() {
   if (autoSaveTimeout) { clearTimeout(autoSaveTimeout); autoSaveTimeout = null; }
   if (checkTimeout) { clearTimeout(checkTimeout); checkTimeout = null; }
 
+  if(globalThis.location?.protocol==='chrome-extension:')useDocumentWriter();
+  documentSidebar?.destroy();
+  documentSidebar = null;
+  initRichEditor();
+  if (richEditor && document.getElementById('document-sidebar')) {
+    documentSidebar = new DocumentSidebar(richEditor, { select: selectDocument, create: newDocument, home: closeEditor });
+  }
   initBlotty();
   void initSettings();
   bindSettingsEvents();
@@ -1599,20 +1682,21 @@ function initConsentedDashboard() {
   showDocList();
   hideEditor();
 
-  // Nav — any sidebar destination closes the editor workspace first. View
-  // switches are synchronous; saving finishes in the background.
+  // Every sidebar destination waits for the current document to save.
   document.getElementById('nav-active-docs')?.addEventListener('click', () => {
     void closeEditor();
   });
-  document.getElementById('nav-trash')?.addEventListener('click', () => {
-    const pendingSave = flushCurrentDocument();
+  document.getElementById('nav-trash')?.addEventListener('click', async () => {
+    if(!await flushCurrentDocument())return;
+    cancelActiveChecks();invalidateAssistance();
     activeDocumentId = null;
     hideEditor();
     showTrashList();
-    void pendingSave.then(() => renderDocLists());
+    void renderDocLists();
   });
-  document.getElementById('nav-settings')?.addEventListener('click', () => {
-    void flushCurrentDocument();
+  document.getElementById('nav-settings')?.addEventListener('click', async () => {
+    if(!await flushCurrentDocument())return;
+    cancelActiveChecks();invalidateAssistance();
     activeDocumentId = null;
     hideEditor();
     showSettings();
@@ -1645,8 +1729,8 @@ function initConsentedDashboard() {
     closeExportMenu();
     const format = option.dataset.format as ExportFormat;
     const title = (document.getElementById('editor-title') as HTMLInputElement)?.value.trim() || 'Untitled document';
-    const text = (document.getElementById('editor-textarea') as HTMLTextAreaElement)?.value ?? '';
-    const ok = exportDocument(format, title, text);
+    const text = richEditor?.text ?? (document.getElementById('editor-textarea') as HTMLTextAreaElement)?.value ?? '';
+    const ok = exportDocument(format, title, text, richEditor?.json, richEditor?.markdown);
     if (!ok) {
       showImportStatus('error', 'Your browser blocked the print window. Allow pop-ups for Inkwell and try again.');
     }
@@ -1676,7 +1760,7 @@ function initConsentedDashboard() {
   document.getElementById('search-docs')?.addEventListener('input', () => void renderDocLists());
 
   // Editor: title
-  document.getElementById('editor-title')?.addEventListener('input', () => triggerAutoSave());
+  document.getElementById('editor-title')?.addEventListener('input', () => { updateDocumentTabTitle(); triggerAutoSave(); });
 
   // Editor: textarea
   const textareaEl = document.getElementById('editor-textarea');
@@ -1759,8 +1843,203 @@ export async function initDashboard(): Promise<void> {
   if (gate) gate.hidden = true;
   if (shell) shell.hidden = false;
   initConsentedDashboard();
+  if(richEditor){const recovered=await recoverDrafts(true);if(recovered)await selectDocument(recovered);}
+  if(richEditor && Object.keys(localStorage).some(key=>key.startsWith('inkwell_draft_'))) {
+    const recovered=document.createElement('button');recovered.className='btn-ghost recovery-notice';recovered.textContent='Recover unsaved drafts';recovered.addEventListener('click',()=>{void recoverDrafts().then(()=>recovered.remove());});document.querySelector('.hub-header')?.append(recovered);
+  }
 }
 
 if (typeof document !== 'undefined') {
   document.addEventListener('DOMContentLoaded', () => { void initDashboard(); });
+}
+
+let assistancePort: chrome.runtime.Port | null = null;
+let assistanceId: string | null = null;
+function updateReviewActivity(): void {
+  const busy = document.getElementById('review-loading');
+  if (busy) busy.hidden = !assistancePort && (checkingDisabled || (!isChecking && !checkPending) || !!checkerError);
+  const label = document.getElementById('review-loading-label');
+  if (label) label.textContent = assistancePort ? 'Ollama is working on the selected action' : 'Checking your writing';
+}
+function cancelAssistance(): void {
+  try{if(assistanceId)assistancePort?.postMessage({t:'cancel',requestIds:[assistanceId]});}catch{/* The provider may already have closed its port. */}
+  assistancePort?.disconnect(); assistancePort=null; assistanceId=null;
+  updateReviewActivity();
+  const cancel=document.getElementById('btn-cancel-assistance');if(cancel)cancel.hidden=true;
+}
+function invalidateAssistance(): void {
+  cancelAssistance();
+  for(const id of ['assistance-result','tone-result']) { const el=document.getElementById(id);if(el)el.replaceChildren(); }
+}
+async function requestAssistance(action: AssistanceAction): Promise<void> {
+  if(!richEditor || !activeDocumentId)return;
+  invalidateAssistance();
+  const output=document.getElementById(action==='tone'?'tone-result':'assistance-result')!;
+  const selection=richEditor.selection();
+  const source=action==='tone' && !selection.text ? richEditor.text : selection.text;
+  if(!source.trim()){output.textContent='Select the passage you want to improve first.';return;}
+  if(source.length>6_000){output.textContent='Select a shorter passage, up to 6,000 characters.';return;}
+  if(action==='alternatives' && /\s/.test(source.trim())){output.textContent='Select one word to see alternatives.';return;}
+  const originalDocument=richEditor.text; const documentId=activeDocumentId;
+  const requestId=crypto.randomUUID(); assistanceId=requestId;
+  const settings=await loadSettings();
+  if(assistanceId!==requestId || activeDocumentId!==documentId || richEditor.text!==originalDocument)return;
+  if(settings.checkingMode!=='ai-assisted'){output.textContent='Connect local Ollama in Settings to use this tool. Offline proofreading remains available.';return;}
+  output.textContent='Asking Ollama…';
+  const cancel=document.getElementById('btn-cancel-assistance');if(cancel)cancel.hidden=false;
+  const port=chrome.runtime.connect({name:CHECK_PORT}); assistancePort=port;
+  updateReviewActivity();
+  const stale=()=>assistanceId!==requestId || activeDocumentId!==documentId || richEditor?.text!==originalDocument;
+  let completed=false;
+  port.onDisconnect.addListener(()=>{ if(!completed && assistanceId===requestId){assistanceId=null;assistancePort=null;updateReviewActivity();if(cancel)cancel.hidden=true;output.textContent='The connection closed. Your text is unchanged. Try again.';} });
+  port.onMessage.addListener((response:PortResponse)=>{
+    if(response.requestId!==requestId || stale())return;
+    if(response.t!=='error' && response.t!=='assistance')return;
+    completed=true;port.disconnect();assistancePort=null;
+    updateReviewActivity();
+    if(cancel)cancel.hidden=true;
+    output.replaceChildren();
+    if(response.t==='error'){output.textContent=response.hint;return;}
+    if(response.t!=='assistance')return;
+    if(response.tone){output.textContent=`Estimated tone: ${response.tone.label}. ${response.tone.explanation}`;return;}
+    const original=document.createElement('p');original.textContent=`Original: ${source}`;output.append(original);
+    for(const replacement of response.alternatives ?? (response.text?[response.text]:[])){
+      const proposal=document.createElement('p');proposal.className='rewrite-proposal';proposal.textContent=replacement;
+      const apply=document.createElement('button');apply.className='btn-primary';apply.textContent='Apply';
+      apply.addEventListener('click',()=>{if(stale()){output.textContent='The draft changed. Ask for a new suggestion.';return;}richEditor?.apply([{start:selection.start,end:selection.end,original:source,replacement}]);invalidateAssistance();});
+      const copy=document.createElement('button');copy.className='btn-ghost';copy.textContent='Copy';copy.addEventListener('click',()=>{void navigator.clipboard.writeText(replacement).then(()=>copy.textContent='Copied',()=>copy.textContent='Couldn’t copy');});
+      output.append(proposal,apply,copy);
+    }
+    const dismiss=document.createElement('button');dismiss.textContent='Cancel';dismiss.className='btn-ghost';dismiss.addEventListener('click',invalidateAssistance);output.append(dismiss);
+  });
+  port.postMessage({t:'assist',requestId,action,source,context:action==='tone'?'':`Before selection: ${originalDocument.slice(Math.max(0,selection.start-500),selection.start)}\nAfter selection: ${originalDocument.slice(selection.end,selection.end+500)}`,goals:documentGoals});
+}
+
+function refreshGoalControls(): void {
+  for(const key of ['audience','purpose','formality'] as const){const el=document.getElementById('goal-'+key) as HTMLSelectElement|null;if(el)el.value=documentGoals[key];}
+}
+
+function showBatchReview(): void {
+  const panel=document.getElementById('batch-review');if(!panel || !richEditor)return;
+  panel.replaceChildren();panel.hidden=false;
+  const heading=document.createElement('h3');heading.textContent='Review corrections';panel.append(heading);
+  const snapshot=richEditor.text;const choices:Array<{input:HTMLInputElement;issue:Suggestion}>=[];
+  let lastEnd=-1;
+  for(const issue of activeSuggestions.filter(i=>i.type!=='style').sort((a,b)=>a.start-b.start)){
+    if(issue.start<lastEnd || snapshot.slice(issue.start,issue.end)!==issue.original)continue;
+    lastEnd=issue.end;
+    const label=document.createElement('label');const input=document.createElement('input');input.type='checkbox';input.checked=true;
+    label.append(input,document.createTextNode(`${issue.original} → ${issue.replacement}`));panel.append(label);choices.push({input,issue});
+  }
+  const apply=document.createElement('button');apply.className='btn-primary';apply.textContent='Apply selected';
+  apply.addEventListener('click',()=>{if(richEditor?.text!==snapshot){panel.textContent='Your draft changed. Review the new suggestions first.';return;}richEditor.apply(choices.filter(c=>c.input.checked).map(c=>c.issue));panel.hidden=true;});
+  const cancel=document.createElement('button');cancel.className='btn-ghost';cancel.textContent='Cancel';cancel.addEventListener('click',()=>panel.hidden=true);panel.append(apply,cancel);
+}
+
+async function recoverDrafts(ownSession=false): Promise<string|null> {
+  const keys=Object.keys(localStorage).filter(key=>key.startsWith('inkwell_draft_') && (!ownSession || (journalRecoverySession && key.endsWith('_'+journalRecoverySession))));
+  let recoveredId:string|null=null;
+  for(const key of keys){
+    try {
+      const id=key.slice('inkwell_draft_'.length).split('_')[0]!;const updates=JSON.parse(localStorage.getItem(key)!);
+      const existing=await getDocument(id);
+      if(existing && existing.content===updates.content && existing.title===updates.title && JSON.stringify(existing.editorJson)===JSON.stringify(updates.editorJson) && JSON.stringify(existing.goals)===JSON.stringify(updates.goals)){localStorage.removeItem(key);continue;}
+      if(existing && typeof updates.expectedRevision==='number'){
+        try {await updateDocument(id,updates);recoveredId=id;}catch(error){if(error instanceof DocumentConflictError)recoveredId=error.recoveryId;else throw error;}
+      }else{
+        const copy=await createDocument(`${updates.title ?? 'Draft'} (recovered)`,String(updates.content ?? ''));
+        if(updates.editorJson)await updateDocument(copy.id,{editorJson:updates.editorJson,content:updates.content,goals:updates.goals,expectedRevision:copy.revision ?? 0});
+        recoveredId=copy.id;
+      }
+      localStorage.removeItem(key);
+    }catch{setSaveStatus('An unsaved draft is still available. Try recovery again from Settings.',true);}
+  }
+  await renderDocLists();return recoveredId;
+}
+
+function initRichEditor(): void {
+  const host=document.getElementById('rich-editor');
+  if(!host)return; // Lightweight controller fixtures omit the real editor.
+  const navigation=performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming|undefined;
+  journalRecoverySession=navigation?.type==='reload' ? sessionStorage.getItem('inkwell_journal_session') ?? '' : '';
+  // A fresh identity on each page instance prevents Duplicate tab/opener storage cloning from sharing journals.
+  journalSession=crypto.randomUUID();
+  sessionStorage.setItem('inkwell_journal_session',journalSession);
+  richEditor=new WritingEditor(host,()=>{
+    const textarea=document.getElementById('editor-textarea') as HTMLTextAreaElement;
+    textarea.value=richEditor!.text;activeSuggestions=[];selectedSuggestionId=null;invalidateAssistance();handleTextareaInput();
+  },id=>selectSuggestion(id));
+  const refreshFormatting=()=>{
+    const editor=richEditor!.editor;
+    for(const [id,mark] of [['btn-bold','bold'],['btn-italic','italic'],['btn-underline','underline'],['btn-bullet-list','bulletList'],['btn-number-list','orderedList'],['btn-quote','blockquote']])document.getElementById(id!)?.setAttribute('aria-pressed',String(editor.isActive(mark!)));
+    const block=document.getElementById('block-style') as HTMLSelectElement;block.value=editor.isActive('heading')?String(editor.getAttributes('heading').level):'paragraph';
+    (document.getElementById('btn-redo') as HTMLButtonElement).disabled=!editor.can().redo();updateEditActions();
+  };
+  richEditor.editor.on('transaction',refreshFormatting);refreshFormatting();
+  initSelectionRewrite(richEditor, () => {
+    const panel = document.getElementById('rewrite-panel') as HTMLDetailsElement;
+    panel.open = true;
+    document.querySelector<HTMLButtonElement>('[data-review=suggestions]')?.click();
+    if (matchMedia('(max-width:1100px)').matches) {
+      document.getElementById('editor-container')?.classList.add('review-open');
+      document.getElementById('btn-review-toggle')?.setAttribute('aria-expanded', 'true');
+    }
+    void requestAssistance((document.getElementById('rewrite-action') as HTMLSelectElement).value as AssistanceAction);
+    panel.scrollIntoView({ block: 'nearest' });
+  });
+  document.addEventListener('keydown',event=>{if(activeDocumentId && (event.ctrlKey || event.metaKey) && event.key.toLowerCase()==='f'){event.preventDefault();document.getElementById('btn-find')?.click();}});
+  host.addEventListener('inkwell-editor-limit',()=>setSaveStatus('This document has reached 400,000 characters. Start another document to keep writing.'));
+  const on=(id:string,fn:()=>void)=>document.getElementById(id)?.addEventListener('click',fn);
+  on('btn-redo',()=>richEditor?.redo());on('btn-bullet-list',()=>{richEditor?.editor.chain().focus().toggleBulletList().run();});
+  on('btn-number-list',()=>{richEditor?.editor.chain().focus().toggleOrderedList().run();});on('btn-quote',()=>{richEditor?.editor.chain().focus().toggleBlockquote().run();});
+  document.getElementById('block-style')?.addEventListener('change',e=>{const value=(e.target as HTMLSelectElement).value;const chain=richEditor!.editor.chain().focus();if(value==='paragraph')chain.setParagraph().run();else chain.setHeading({level:Number(value) as 1|2|3}).run();});
+  document.getElementById('editor-size')?.addEventListener('change',e=>host.style.fontSize=(e.target as HTMLSelectElement).value+'px');
+  initLinkDialog(richEditor.editor,()=>activeDocumentId);
+  const findBar=document.getElementById('find-bar')!;
+  on('btn-find',()=>{findBar.hidden=false;document.getElementById('find-query')?.focus();});on('btn-close-find',()=>findBar.hidden=true);
+  on('btn-find-next',()=>{const query=(document.getElementById('find-query') as HTMLInputElement).value;document.getElementById('find-status')!.textContent=richEditor?.find(query,richEditor.selection().end)?'Match selected':'No match found';});
+  on('btn-replace',()=>{const selection=richEditor!.selection();const query=(document.getElementById('find-query') as HTMLInputElement).value;if(query && selection.text.toLowerCase()===query.toLowerCase())richEditor?.apply([{...selection,original:selection.text,replacement:(document.getElementById('find-replacement') as HTMLInputElement).value}]);});
+  on('btn-convert-markdown',()=>{if(confirm('Convert Markdown punctuation into formatting? You can undo this change.'))richEditor?.convertMarkdown();});
+  on('btn-retry-save',()=>{void saveCurrentDocument();});
+  on('btn-close-review',()=>{document.getElementById('editor-container')?.classList.remove('review-open');document.getElementById('btn-review-toggle')?.setAttribute('aria-expanded','false');document.getElementById('btn-review-toggle')?.focus();});
+  document.addEventListener('keydown',event=>{if(event.key==='Escape' && document.getElementById('editor-container')?.classList.contains('review-open'))document.getElementById('btn-close-review')?.click();});
+  on('btn-review-toggle',()=>{const layout=document.getElementById('editor-container')!;const visible=layout.classList.toggle('review-open');document.getElementById('btn-review-toggle')?.setAttribute('aria-expanded',String(visible));if(visible && matchMedia('(max-width:1100px)').matches)document.getElementById('btn-close-review')?.focus();});
+  document.querySelectorAll<HTMLElement>('[role=tablist]').forEach(list=>list.addEventListener('keydown',event=>{
+    const tabs=Array.from(list.querySelectorAll<HTMLButtonElement>('[role=tab]'));const index=tabs.indexOf(document.activeElement as HTMLButtonElement);if(index<0)return;
+    const next=event.key==='ArrowRight'?(index+1)%tabs.length:event.key==='ArrowLeft'?(index+tabs.length-1)%tabs.length:event.key==='Home'?0:event.key==='End'?tabs.length-1:-1;
+    if(next>=0){event.preventDefault();tabs[next]!.focus();tabs[next]!.click();}
+  }));
+  document.querySelectorAll<HTMLButtonElement>('[data-review]').forEach(button=>button.addEventListener('click',()=>{
+    document.getElementById('suggestions-panel')!.dataset.reviewTab=button.dataset.review;
+    document.querySelectorAll('[data-review]').forEach(tab=>tab.setAttribute('aria-selected',String(tab===button)));
+    document.getElementById('goals-panel')!.hidden=button.dataset.review!=='goals';document.getElementById('tone-panel')!.hidden=button.dataset.review!=='tone';
+  }));
+  for(const key of ['audience','purpose','formality'] as const)document.getElementById('goal-'+key)?.addEventListener('change',e=>{documentGoals={...documentGoals,[key]:(e.target as HTMLSelectElement).value};invalidateAssistance();triggerAutoSave();triggerChecker();});
+  on('btn-rewrite',()=>{void requestAssistance((document.getElementById('rewrite-action') as HTMLSelectElement).value as AssistanceAction);});on('btn-tone',()=>{void requestAssistance('tone');});on('btn-cancel-assistance',invalidateAssistance);
+  on('btn-backup',()=>{void downloadBackup().catch(()=>document.getElementById('backup-status')!.textContent='Could not create the backup. Try again.');});
+  on('btn-restore-backup',()=>document.getElementById('backup-file')?.click());
+  document.getElementById('backup-file')?.addEventListener('change',async e=>{const input=e.target as HTMLInputElement;const file=input.files?.[0];if(!file)return;const status=document.getElementById('backup-status')!;try{const count=await restoreBackup(file);status.textContent=`Restored ${count} documents as new copies. Your checking mode was preserved.`;await renderDocLists();}catch(error){status.textContent=error instanceof Error?error.message:'Could not restore.';}input.value='';});
+  on('btn-recover-drafts',()=>{void recoverDrafts();});
+  window.addEventListener('beforeunload',event=>{if(pendingSaves || saveFailed){event.preventDefault();event.returnValue='';}});
+  async function showMode() {
+    const settings = await loadSettings();
+    const offline = settings.checkingMode === 'offline';
+    document.getElementById('workspace-mode')!.textContent = offline ? 'Offline spelling and grammar' : 'Local AI · ' + settings.provider.model;
+    document.getElementById('btn-selection-rewrite')!.hidden = offline;
+    document.getElementById('rewrite-panel')!.hidden = offline;
+    const tone = document.querySelector<HTMLButtonElement>('[data-review=tone]')!;
+    if (offline && tone.getAttribute('aria-selected') === 'true') {
+      document.querySelector<HTMLButtonElement>('[data-review=suggestions]')?.click();
+    }
+    tone.hidden = offline;
+  }
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && changes.settings) {
+      invalidateAssistance();
+      void showMode();
+      if (activeDocumentId) triggerChecker();
+    }
+  });
+  void showMode();
+
 }

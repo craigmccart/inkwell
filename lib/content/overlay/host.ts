@@ -15,28 +15,29 @@ const OVERLAY_CSS = `
   border-radius: 2px;
 }
 .ink-seg:focus-visible {
-  outline: 3px solid #9b3c1f;
+  outline: 3px solid #203d99;
   outline-offset: 3px;
-  box-shadow: 0 0 0 2px #fffdf8;
+  box-shadow: 0 0 0 2px #fdfdfc;
 }
 .ink-seg::before {
   content: '';
   position: absolute;
   left: 0;
   right: 0;
-  top: -16px;
-  bottom: -4px;
+  top: -5px;
+  bottom: -2px;
 }
 .ink-card {
+  z-index: 2;
   position: fixed;
   pointer-events: auto;
   box-sizing: border-box;
   width: max-content;
   max-width: min(320px, calc(100vw - 16px));
   min-width: min(220px, calc(100vw - 16px));
-  background: #fffdf8;
-  color: #23273a;
-  border: 1px solid #e6dfd0;
+  background: #fdfdfc;
+  color: #25262b;
+  border: 1px solid #d6d6da;
   border-radius: 12px;
   box-shadow: 0 3px 10px rgba(35, 39, 58, 0.10), 0 10px 28px rgba(35, 39, 58, 0.10);
   font-family: -apple-system, 'Segoe UI', system-ui, sans-serif;
@@ -52,7 +53,7 @@ const OVERLAY_CSS = `
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: #8a8272;
+  color: #5c5e68;
   margin-bottom: 6px;
 }
 .ink-card-dot {
@@ -66,19 +67,20 @@ const OVERLAY_CSS = `
 .ink-card-original {
   text-decoration: line-through;
   text-decoration-color: rgba(35, 39, 58, 0.4);
-  color: #6f6a5c;
+  color: #5c5e68;
   overflow-wrap: anywhere;
 }
 .ink-card-arrow {
   margin: 0 6px;
-  color: #8a8272;
+  color: #5c5e68;
 }
 .ink-card-replacement {
   font-weight: 700;
   overflow-wrap: anywhere;
 }
 .ink-card-explanation {
-  color: #5c574a;
+  color: #0c504e;
+  font-weight: 700;
   margin-bottom: 10px;
 }
 .ink-card-buttons {
@@ -95,23 +97,23 @@ const OVERLAY_CSS = `
   border: 1px solid transparent;
 }
 .ink-card-btn:focus-visible {
-  outline: 3px solid #9b3c1f;
+  outline: 3px solid #203d99;
   outline-offset: 2px;
 }
 .ink-card-btn-apply {
-  background: #c14315;
-  color: #fffdf8;
+  background: #0c504e;
+  color: #fdfdfc;
 }
 .ink-card-btn-apply:hover {
-  background: #9b3c1f;
+  background: #034944;
 }
 .ink-card-btn-dismiss {
   background: transparent;
-  color: #6f6a5c;
-  border-color: #e6dfd0;
+  color: #5c5e68;
+  border-color: #d6d6da;
 }
 .ink-card-btn-dismiss:hover {
-  background: #f3eee2;
+  background: #ececea;
 }
 .ink-mirror {
   position: fixed;
@@ -123,13 +125,14 @@ const OVERLAY_CSS = `
   border-color: transparent;
 }
 .ink-status {
+  z-index: 1;
   position: fixed;
   box-sizing: border-box;
   max-width: min(280px, calc(100vw - 16px));
   padding: 5px 9px;
-  background: #fffdf8;
-  color: #3f3b32;
-  border: 1px solid #d8cfbd;
+  background: #fdfdfc;
+  color: #25262b;
+  border: 1px solid #d6d6da;
   border-radius: 8px;
   box-shadow: 0 3px 12px rgba(35, 39, 58, 0.14);
   font-family: -apple-system, 'Segoe UI', system-ui, sans-serif;
@@ -139,14 +142,41 @@ const OVERLAY_CSS = `
   white-space: normal;
   pointer-events: none;
 }
-.ink-status[hidden] {
-  display: none;
+.ink-status-review {
+  display: block;
+  pointer-events: auto;
+  min-width: 26px;
+  height: 26px;
+  font: 700 13px/1 system-ui, sans-serif;
+  color: #064e49;
+  background: #def4ee;
+  border: 1px solid #9dccc1;
+  border-radius: 20px;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgb(43 23 59 / 10%);
 }
-.ink-status[data-state='checking'] {
-  border-color: #b8a98d;
+.ink-status-review:focus-visible { outline: 3px solid #0c6769; outline-offset: 2px; }
+.ink-status[hidden] { display: none; }
+.ink-status:is([data-state='checking'],[data-state='checked']) {
+  box-shadow: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
 }
-.ink-status[data-state='checked'] {
-  border-color: #879b75;
+.ink-status:is([data-state='checking'],[data-state='checked']) > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+@media (prefers-color-scheme: dark) {
+  .ink-card { background: #172834; color: #fffafb; border-color: #3c525f; }
+  .ink-card-type, .ink-card-original, .ink-card-arrow, .ink-card-btn-dismiss { color: #bad0da; }
+  .ink-card-original { text-decoration-color: currentColor; }
+  .ink-card-explanation { color: #faf6ff; }
+  .ink-card-btn-apply, .ink-status-review { background: #83e1cd; color: #092b30; }
+  .ink-card-btn-apply:hover, .ink-card-btn-dismiss:hover { background: #145359; color: #fff; }
 }
 .ink-status[data-state='partial'] {
   border-color: #b97816;

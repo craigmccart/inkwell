@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Try Inkwell, a private writing assistant with offline English proofreading and optional local AI.">
+  <title>Get started | Inkwell</title>
+  <link rel="icon" href="assets/brand-mark.svg">
+  <link rel="stylesheet" href="style.css">
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+  <a class="wordmark" href="index.html"><img src="assets/brand-mark.svg" width="36" height="36" alt="">Inkwell</a>
+  <nav aria-label="Main"><a href="index.html#try">Try it</a><a href="security.html">Security</a><a href="privacy.html">Privacy</a><a class="install" href="help.html#install">Get Inkwell <span aria-hidden="true">↗</span></a></nav>
+</header>
+<main id="main" class="article">
+<h1>Get started</h1>
+<h2 id="install">Install the beta</h2>
+<ol><li>Download the matching Chrome or Edge ZIP from the <a href="https://github.com/craigmccart/inkwell/releases">GitHub releases</a> page when 0.3.0 becomes available. During review, use the candidate archive supplied with the build.</li>
+<li>Extract it to a folder you will keep. Open <code>chrome://extensions</code> or <code>edge://extensions</code> and enable Developer mode. Choose <strong>Load unpacked</strong> and select the folder containing manifest.json.</li>
+<li>Read the privacy notice, choose offline checking, tick the box and save. Refresh existing tabs. Try typing “I will recieve it.” in a normal writing field.</li></ol>
+<p>Updating an unpacked copy? Back up your documents first. Replace the files in the same folder and click Reload. Removing the extension can erase local data.</p>
+<h2>Check your writing</h2>
+<p>Pause briefly after typing. Click an underline or use the review button beside the field. Apply a correction, dismiss it or save a spelling to your dictionary. Use Ctrl+Z to undo an edit. You can pause checking for 15 minutes or switch it off for a website in the popup.</p>
+<h2 id="ai">Connect local AI</h2>
+<p>Install <a href="https://ollama.com">Ollama</a> and download the tested model with <code>ollama pull qwen2.5:7b-instruct</code>. Allow about 4.7 GB for the download.</p>
+<p>In Settings choose AI-assisted checking. Expand the private setup and run the displayed commands in a new PowerShell window. Choose Use private address, then Fetch models. Pick the downloaded model and save. Leave that window open during use.</p>
+<p>For an existing server, disable cloud features with <code>OLLAMA_NO_CLOUD=1</code> and allow the exact extension origin shown in Settings. Restart Ollama. If its local-only status cannot be verified, offline suggestions remain available.</p>
+<p>Select text in a supported field and press Alt+Shift+R to request writing tools. In My Inkwell use Rewrite in the toolbar. Read the proposal before applying it.</p>
+<h2 id="documents">My Inkwell</h2>
+<p>Open My Inkwell from the popup. Create a document or import TXT, Markdown, DOCX or PDF text. Complex layouts and scanned pages may need manual work. Export from the editor or download a full backup from Settings. Restoration adds new copies and keeps your current model configuration.</p>
+</main>
+<footer>
+  <span>Inkwell · 0.3.0 beta</span>
+  <nav aria-label="Footer"><a href="compatibility.html">Compatibility</a><a href="support.html">Help</a><a href="https://github.com/craigmccart/inkwell">GitHub</a><a href="assets/THIRD_PARTY_NOTICES.txt">Licences</a></nav>
+</footer>
+</body>
+</html>

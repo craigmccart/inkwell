@@ -82,6 +82,40 @@ afterEach(() => {
 });
 
 describe('editable privacy policy', () => {
+  it('checks Lexical prose textboxes that disable native browser spellchecking', () => {
+    const activate = vi.spyOn(FieldController.prototype, 'activate');
+    const editor = document.createElement('div');
+    editor.contentEditable = 'true';
+    editor.setAttribute('role', 'textbox');
+    editor.setAttribute('data-lexical-editor', 'true');
+    editor.setAttribute('spellcheck', 'false');
+    document.body.append(editor);
+    start();
+    dispatchFocus('focusin', editor, editor);
+    expect(activate).toHaveBeenCalledOnce();
+  });
+
+  it.each(['data-inkwell-disable', 'code', 'sensitive', 'not-prose'])(
+    'keeps the %s exclusion on Lexical fields', (exclusion) => {
+      const activate = vi.spyOn(FieldController.prototype, 'activate');
+      const wrapper = document.createElement('div');
+      const editor = document.createElement('div');
+      editor.contentEditable = 'true';
+      editor.setAttribute('role', 'textbox');
+      editor.setAttribute('data-lexical-editor', 'true');
+      editor.setAttribute('spellcheck', 'false');
+      if (exclusion === 'data-inkwell-disable') wrapper.setAttribute(exclusion, '');
+      if (exclusion === 'code') wrapper.className = 'monaco-editor';
+      if (exclusion === 'sensitive') editor.setAttribute('aria-label', 'API key');
+      if (exclusion === 'not-prose') editor.removeAttribute('role');
+      wrapper.append(editor);
+      document.body.append(wrapper);
+      start();
+      dispatchFocus('focusin', editor, editor);
+      expect(activate).not.toHaveBeenCalled();
+    },
+  );
+
   it.each([
     'section-checkout shipping cc-number',
     'section-login username webauthn',

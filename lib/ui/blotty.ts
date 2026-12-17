@@ -3,9 +3,9 @@
 
 export type BlottyMood = 'happy' | 'asleep' | 'dizzy';
 
-const INK = '#20253c';
-const PAPER = '#fdfbf5';
-const CORAL = '#e86a3d';
+const INK = '#27242b';
+const PAPER = '#fffefd';
+const ACCENT = '#574366';
 
 const BLOB_PATH =
   'M24 5c2.5 6.5 6.5 9.5 10 13.5 2.6 3 4.5 6.6 4.5 11A14.5 14.5 0 0 1 24 44 14.5 14.5 0 0 1 9.5 29.5c0-4.4 1.9-8 4.5-11C17.5 14.5 21.5 11.5 24 5z';
@@ -21,8 +21,8 @@ const FACES: Record<BlottyMood, string> = {
     <path d="M15.5 28.5q3 3 6 0" fill="none" stroke="${PAPER}" stroke-width="2" stroke-linecap="round"/>
     <path d="M26.5 28.5q3 3 6 0" fill="none" stroke="${PAPER}" stroke-width="2" stroke-linecap="round"/>
     <path d="M21.5 35.5q2.5 1.8 5 0" fill="none" stroke="${PAPER}" stroke-width="2" stroke-linecap="round"/>
-    <text x="38" y="14" font-family="Georgia, serif" font-size="9" font-style="italic" fill="${CORAL}">z</text>
-    <text x="43" y="8" font-family="Georgia, serif" font-size="7" font-style="italic" fill="${CORAL}">z</text>`,
+    <text x="38" y="14" font-family="Georgia, serif" font-size="9" font-style="italic" fill="${ACCENT}">z</text>
+    <text x="43" y="8" font-family="Georgia, serif" font-size="7" font-style="italic" fill="${ACCENT}">z</text>`,
   dizzy: `
     <path d="M16 25.5l5 5M21 25.5l-5 5" stroke="${PAPER}" stroke-width="2" stroke-linecap="round"/>
     <path d="M27 25.5l5 5M32 25.5l-5 5" stroke="${PAPER}" stroke-width="2" stroke-linecap="round"/>

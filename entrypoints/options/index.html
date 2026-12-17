@@ -9,14 +9,22 @@
   <body>
     <main class="page">
       <header class="masthead">
-        <div id="blotty" class="blotty" aria-hidden="true"></div>
+        <img class="brand-symbol" src="/brand-mark.svg" width="36" height="36" alt="" />
+          <div id="blotty" class="blotty" aria-hidden="true"></div>
         <div>
           <h1 class="wordmark">Inkwell</h1>
-          <p class="strapline">Your words, your model.</p>
+          <p class="strapline">Clearer writing. Your words stay yours.</p>
         </div>
       </header>
 
-      <form id="settings-form" novalidate>
+      <form id="settings-form" novalidate aria-busy="true"><fieldset id="settings-controls" disabled>
+        <section class="section checking-settings"><h2 class="section-title">Checking</h2>
+          <label for="checking-mode">Checking mode</label>
+          <select id="checking-mode"><option value="offline">Offline dictionary and rules</option><option value="ai-assisted">AI-assisted checking and rewrites</option></select>
+          <p class="hint">Offline checks stay in this browser and make no model connection. AI is optional. Local AI runs through Ollama on this device.</p>
+          <label for="writing-audience">Audience</label><select id="writing-audience"><option value="general">General</option><option value="knowledgeable">Knowledgeable</option><option value="expert">Expert</option></select>
+          <label for="writing-purpose">Purpose</label><select id="writing-purpose"><option value="inform">Inform</option><option value="persuade">Persuade</option><option value="describe">Describe</option></select>
+        </section>
         <section
           id="privacy-consent"
           class="consent-panel"
@@ -38,16 +46,12 @@
             </article>
             <article>
               <p class="consent-step">Only when checking</p>
-              <h3>Your chosen provider</h3>
-              <p>
-                Text is sent only to the provider you choose. A local provider keeps it on your
-                machine. With a cloud provider, every website stays off until you enable that site.
-                Workspace documents are sent to that provider when Inkwell checks them.
-              </p>
+              <h3>Optional local AI</h3>
+              <p>In this mode, Ollama on your computer checks passages and handles rewrites. Inkwell checks that Ollama cloud features are off first.</p>
             </article>
           </div>
           <p class="consent-storage">
-            Provider keys, settings and workspace documents are stored locally in this browser profile.
+            Settings and My Inkwell documents are stored locally in this browser profile.
             Inkwell has no account, no telemetry and no ads.
           </p>
           <label class="consent-check" for="data-consent">
@@ -58,25 +62,14 @@
         </section>
 
         <section class="section">
-          <h2 class="section-title">Model</h2>
-          <div class="field">
-            <label for="provider">Where should Inkwell send your text?</label>
-            <select id="provider">
-              <optgroup label="On this device — private, free">
-                <option value="ollama">Ollama (local)</option>
-                <option value="openai-compat">LM Studio / OpenAI-compatible (local or custom)</option>
-              </optgroup>
-              <optgroup label="Cloud — bring your own API key">
-                <option value="openrouter">OpenRouter (many models, free options)</option>
-                <option value="gemini">Google Gemini (generous free tier)</option>
-                <option value="openai">OpenAI</option>
-                <option value="anthropic">Anthropic</option>
-              </optgroup>
-            </select>
-            <p class="hint cloud-notice" id="cloud-notice" hidden>
-              Website text is sent only on sites you enable. Workspace documents are sent when Inkwell checks them.
-            </p>
-          </div>
+          <details id="ai-setup"><summary class="section-title">Optional AI setup</summary>
+          <details class="private-instructions">
+            <summary>Run a private Ollama session on Windows</summary>
+            <p>Install Ollama and download a model first. Open a new PowerShell window and run these lines together. Keep the window open while writing.</p>
+            <pre id="private-setup"></pre>
+            <button type="button" class="btn-ghost" id="private-address">Use private address</button>
+            <p>Choose Fetch models, select your local model and save. Close the PowerShell window to end the session.</p>
+          </details>
           <div class="field">
             <label for="base-url">Server address</label>
             <input
@@ -89,37 +82,19 @@
             />
             <p class="hint" id="base-url-hint"></p>
           </div>
-          <div class="field" id="api-key-field">
-            <label for="api-key">API key</label>
-            <div class="key-row">
-              <input
-                type="password"
-                id="api-key"
-                autocomplete="off"
-                spellcheck="false"
-                placeholder="Paste your key"
-              />
-              <button type="button" id="remove-key" class="btn-ghost" hidden>Remove key</button>
-            </div>
-            <p class="hint">Stored only on this device, never synced, never logged.</p>
-            <p class="hint" id="key-help" hidden><a id="key-help-link" href="#" target="_blank" rel="noreferrer noopener"></a></p>
-          </div>
           <div class="field">
-            <label for="model">Model</label>
+            <label for="model-list">Model</label>
             <div class="key-row">
-              <input
-                type="text"
-                id="model"
-                class="mono"
-                list="model-list"
-                spellcheck="false"
-                autocomplete="off"
-              />
+              <select id="model-list" aria-describedby="models-hint"><option value="">Fetch models to see available choices</option></select>
               <button type="button" id="fetch-models" class="btn-ghost">Fetch models</button>
             </div>
-            <datalist id="model-list"></datalist>
-            <p class="hint" id="models-hint" hidden></p>
+            <details class="manual-model"><summary>Enter a model ID manually</summary>
+              <label for="model">Model ID</label>
+              <input type="text" id="model" class="mono" spellcheck="false" autocomplete="off" />
+            </details>
+            <p class="hint" id="models-hint" role="status" hidden></p>
           </div>
+          </details>
         </section>
 
         <section class="section">
@@ -166,6 +141,7 @@
           <h2 id="dictionary-title" class="section-title">Personal dictionary</h2>
           <p class="section-intro">
             Inkwell will leave these words alone. Add a single word, including an apostrophe or hyphen.
+            Saved in this browser profile across sessions and included in full backups. Your dictionary is not sent to Ollama or synced to other browsers.
           </p>
           <div class="dictionary-add-row">
             <label class="sr-only" for="dictionary-word">Word to add</label>
@@ -204,7 +180,7 @@
           <button type="submit" id="save-btn" class="btn-primary">Save &amp; test</button>
           <p id="save-result" class="save-result" role="status" hidden></p>
         </div>
-      </form>
+      </fieldset></form>
     </main>
     <script type="module" src="./main.ts"></script>
   </body>

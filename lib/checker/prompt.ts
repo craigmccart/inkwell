@@ -22,7 +22,7 @@ const DIALECT_BLOCK: Record<Settings['dialect'], string> = {
 const STRICTNESS_BLOCK: Record<Settings['strictness'], string> = {
   standard:
     'Report only clear errors (spelling, grammar, punctuation). Do not report style issues.',
-  picky: "Also report wordiness, passive voice, and unclear phrasing as 'style' issues.",
+  picky: "Also report wordiness, passive voice, and unclear phrasing as 'style' issues. Report concise alternatives to unnecessary phrases even when the sentence has no spelling or grammar errors.",
 };
 
 export function buildSystemPrompt(settings: Settings): string {
@@ -35,8 +35,14 @@ Output exactly this shape — every issue MUST include all four of "type", "orig
 {"issues":[{"type":"spelling","original":"recieve","replacement":"receive","explanation":"Misspelling."}]}
 "type" is one of "spelling", "grammar", "punctuation" or "style" — no other values.
 
+Classify corrections by their cause. Misspelt words are spelling; agreement, tense,
+articles and sentence structure are grammar; marks are punctuation; optional
+phrasing improvements are style. A correctly spelt word in the wrong grammatical
+form is grammar, never spelling. Example: "They runs" to "They run" is grammar.
+
 Dialect: ${DIALECT_BLOCK[settings.dialect]}
-Formality target: ${settings.formality} — only flag formality mismatches as "style".
+Audience: ${settings.writingGoals.audience}. Purpose: ${settings.writingGoals.purpose}.
+Formality target: ${settings.writingGoals.formality} — only flag formality mismatches as "style".
 Strictness: ${STRICTNESS_BLOCK[settings.strictness]}
 
 Rules:

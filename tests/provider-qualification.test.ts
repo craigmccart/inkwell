@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { qualifyProofreadingProvider } from '../lib/providers/qualification';
 import type { Provider, ResolvedProviderConfig } from '../lib/providers/types';
+import { ProviderError } from '../lib/providers/types';
 import { DEFAULT_SETTINGS, type Settings } from '../lib/settings/schema';
 
 const SETTINGS: Settings = {
@@ -43,7 +44,7 @@ const STYLE_MODEL_ISSUES = [
   },
 ];
 
-type ProbeName = 'core' | 'punctuation' | 'safety' | 'style';
+type ProbeName = 'core' | 'punctuation' | 'safety' | 'style' | 'technical' | 'repeated';
 
 const json = (issues: Array<Record<string, unknown>>): string => JSON.stringify({ issues });
 
@@ -67,6 +68,8 @@ function provider(overrides: Partial<Record<ProbeName, string>> = {}): Provider 
             (systemPrompt.includes('Also report wordiness') ? json(STYLE_MODEL_ISSUES) : json([])),
         };
       }
+      if (passage.includes('The organisation uses OAuth')) return { text: overrides.technical ?? json([]) };
+      if (passage.includes('Please recieve')) return { text: overrides.repeated ?? json([1, 2].map(occurrence => ({ ...CORE_MODEL_ISSUES[0], occurrence }))) };
       if (passage.includes('recieve')) {
         return { text: overrides.core ?? json(CORE_MODEL_ISSUES) };
       }
@@ -84,8 +87,17 @@ describe('provider proofreading qualification', () => {
 
     expect(result).toEqual({ ok: true });
     expect(candidate.testConnection).toHaveBeenCalledOnce();
-    expect(candidate.complete).toHaveBeenCalledTimes(4);
+    expect(candidate.complete).toHaveBeenCalledTimes(6);
     expect(vi.mocked(candidate.complete).mock.calls[0]?.[1].jsonSchema).toBeDefined();
+  });
+
+  it('rejects changes to correct British technical vocabulary', async () => {
+    const result = await qualifyProofreadingProvider(provider({ technical: json([{ type: 'spelling', original: 'colour', replacement: 'color', explanation: 'Change spelling.' }]) }), CONFIG, SETTINGS);
+    expect(result).toMatchObject({ ok: false, hint: expect.stringContaining('British English') });
+  });
+  it('rejects a model that fixes only one occurrence of a repeated error', async () => {
+    const result = await qualifyProofreadingProvider(provider({ repeated: json([{ ...CORE_MODEL_ISSUES[0], occurrence: 1 }]) }), CONFIG, SETTINGS);
+    expect(result).toMatchObject({ ok: false, hint: expect.stringContaining('both repeated') });
   });
 
   it('rejects a model that misses the picky-style check with a clear reason', async () => {
@@ -118,7 +130,23 @@ describe('provider proofreading qualification', () => {
 
     const result = await qualifyProofreadingProvider(candidate, CONFIG, SETTINGS);
     expect(result).toEqual(expect.objectContaining({ ok: false, code: 'bad_response' }));
-    expect(result.ok ? '' : result.hint).toMatch(/structured JSON|different instruct model/i);
+    expect(result.ok ? '' : result.hint).toMatch(/JSON/i);
+  });
+
+  it('preserves a specific provider failure instead of mislabelling it as invalid JSON', async () => {
+    const candidate = provider();
+    vi.mocked(candidate.complete).mockRejectedValue(new ProviderError('bad_response', 'Ollama reached the response limit.'));
+    await expect(qualifyProofreadingProvider(candidate, CONFIG, SETTINGS)).resolves.toEqual({
+      ok: false, code: 'bad_response', hint: 'Ollama reached the response limit.',
+    });
+  });
+
+  it('does not blame the model or expose details when Inkwell itself throws', async () => {
+    const candidate = provider();
+    vi.mocked(candidate.complete).mockRejectedValue(new TypeError('private diagnostic details'));
+    const result = await qualifyProofreadingProvider(candidate, CONFIG, SETTINGS);
+    expect(result).toMatchObject({ ok: false, hint: expect.stringContaining('Reload the extension') });
+    expect(JSON.stringify(result)).not.toContain('private diagnostic details');
   });
 
   it('rejects output that cannot be anchored to the qualification passage', async () => {
