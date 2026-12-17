@@ -18,7 +18,7 @@ npm run test:e2e
 
 The site test opens the built files in Chromium, blocks remote requests and exercises typing, corrections, dismissal, long samples and undo. It runs axe on each page in light and dark mode. The installed browser tests use disposable profiles, synthetic text and local web fixtures, including a Lexical editor with its own undo history. No Gmail or Facebook sign-in is involved. Ordinary runs skip live inference. See [the validation record](docs/VALIDATION.md) for the difference between fixtures and live checks.
 
-The launcher uses Playwright’s private debugging pipe to load an unpacked build into a new browser process. It does not attach to your everyday browser. Use a current Chromium build with the [Extensions debugging protocol](https://developer.chrome.com/blog/debug-extensions-puppeteer-devtools-agents) to run the harness. The browser floor in the extension manifest is separate from the test tooling.
+The launcher uses Playwright’s private debugging pipe to load an unpacked build into a new browser process. It does not attach to your everyday browser. Playwright manages a temporary profile for each test and removes it on close. The test report includes the browser version. Use a current Chromium build with the [Extensions debugging protocol](https://developer.chrome.com/blog/debug-extensions-puppeteer-devtools-agents) to run the harness. The browser floor in the extension manifest is separate from the test tooling.
 
 ## Exercise the local model
 

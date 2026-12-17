@@ -1,39 +1,51 @@
 # Inkwell 0.3.0 beta validation
 
-Windows, 17 December 2026. These measurements cover the [extension changes at 2e58a0d](https://github.com/craigmccart/inkwell/commit/2e58a0d). See the [test guide](../TEST_INFRA.md) for commands, the [release notes](RELEASE_NOTES.md) for installation and the [checklist](RELEASE_CHECKLIST.md) for the remaining manual checks.
+Windows, 17 December 2026. These measurements cover the [extension changes at b2b0e01](https://github.com/craigmccart/inkwell/commit/b2b0e01794c1f7a5f6952982e29e8a7a0f9ec6ca). See the [test guide](../TEST_INFRA.md) for commands, the [release notes](RELEASE_NOTES.md) for installation and the [checklist](RELEASE_CHECKLIST.md) for the remaining manual checks.
 
 ## What ran
 
 | Check | Result |
 | --- | --- |
 | TypeScript, notices and dependency audit | Type checking passed. Bundled notices cover 54 runtime packages and five font families. npm audit reported zero known vulnerabilities. |
-| Default Vitest suite | 580 passed. The 11 tests requiring a real model were skipped in this run. |
+| Default Vitest suite | 586 passed. The 11 tests requiring a real model were skipped in this run. |
 | Separate model and benchmark run | 15 passed, including those 11 live tests and four checks repeated from the default suite. |
-| Google Chrome 159.0.8154.59 | 42 passed on the extracted Chrome candidate. |
-| Microsoft Edge 159.0.4402.55 | 42 passed on the extracted Edge candidate. |
-| Playwright Chromium 149.0.7827.55 | 42 passed on the extracted Chrome candidate. |
-| Offline demo | All three browsers passed editing, correction, dismissal, undo, long samples and keyboard checks with no remote requests. The build verified 85 internal file references. |
+| Google Chrome 159.0.8154.59 | 43 passed on the extracted Chrome candidate. |
+| Microsoft Edge 159.0.4402.55 | 43 passed on the extracted Edge candidate. |
+| Playwright Chromium 149.0.7827.55 | 43 passed on the extracted Chrome candidate. |
+| Offline demo | All three browsers passed editing, correction, dismissal, undo, long samples and keyboard checks with no remote requests. The build verified 86 internal file references. |
 | Packaging | Each ZIP, its extracted folder and the corresponding build contained the same 41 files. All file hashes matched, including after browser tests. |
 
 The browser tests used fresh profiles and synthetic writing. They covered consent, sensitive fields, frames, shadow roots, an email-style composer with nested markup and a real Lexical editor with its own undo history. They exercised stale edits, recovery after a failed save, concurrent tabs, import and export, formatting, narrow layouts, keyboard focus, light and dark themes and 200% zoom. Automated checks included axe on all six site pages in a light desktop view and a dark 390-pixel view.
 
 The installed model test discovered Qwen, verified the connection, corrected “The meeting start at nine.” in My Inkwell and undid the change. Other installed tests used controlled responses or no model. A separate local service reporting cloud features enabled received status checks only. The browser kept the offline suggestions and indicated the incomplete review.
 
-### Time from the last edit
+## Security checks
+
+Both manifests request storage, extra local storage and active-tab access. The content scripts run on HTTP and HTTPS pages and related frames. Additional host permissions are limited to HTTP on localhost and 127.0.0.1. The [privacy notice](../PRIVACY.md) covers what can enter a check and what stays in browser storage.
+
+Gitleaks found no secrets in either extracted package or the built website. A comparison of the dependency manifest and lockfile against the 13 open Dependabot alerts on the default branch found no affected versions in this candidate. The alerts span seven packages and remain attached to the default branch.
+
+The public repository's CodeQL workflow was disabled for inactivity. A local run of CodeQL CLI 2.27.7 used the [repository configuration](../.github/codeql/codeql-config.yml) on a Git archive. It covered the five workflow files and 146 JavaScript and TypeScript files in scope. The configuration excludes three HTML test harnesses. There were no Actions findings and one JavaScript warning.
+
+The warning, `js/xss-through-dom`, points to [Word import](../lib/import/docx.ts). The rule treats the first input to `DOMParser.parseFromString` as HTML regardless of the requested format. This call explicitly creates a detached XML document. Inkwell rejects unsupported declarations, extracts text and selected attributes, validates the editor document and never inserts the parsed nodes into a page. On that evidence the warning is a false positive for this path. It remains in the local report.
+
+[Import tests](../tests/import.test.ts) cover markup as literal text, nesting, declarations and hyperlink restrictions. The [installed browser test](../tests/extension/review-tools.pw.ts) imports a Word file containing apparent HTML tags, checks that they create no elements, then reopens the document and checks again. Revisit the assessment if the parser or the editor rendering path changes.
+
+## Time from the last edit
 
 | Browser | First offline field suggestion | First spelling suggestion in My Inkwell with AI enabled | Full offline check, 10,000 words | Full offline check, 400,000 characters |
 | --- | ---: | ---: | ---: | ---: |
-| Chrome | 565 ms | 553 ms | 821 ms | 1,338 ms |
-| Edge | 578 ms | 598 ms | 831 ms | 838 ms |
-| Chromium | 575 ms | 568 ms | 826 ms | 831 ms |
+| Chrome | 575 ms | 545 ms | 824 ms | 824 ms |
+| Edge | 567 ms | 552 ms | 828 ms | 839 ms |
+| Chromium | 570 ms | 553 ms | 825 ms | 833 ms |
 
 Each cell is one observation on this machine, including the typing pause. The first two columns use different samples, a short web field and a paragraph in the editor. The editor can show a local spelling correction before contextual checking finishes. The two long-document tests recorded zero provider requests.
 
-### Candidate SHA-256 checksums
+## Candidate SHA-256 checksums
 
 ```text
-6e64c6e259bf669c889f4c68c46286b7abff1383eb208ce600ad1a65b873951d  inkwell-0.3.0-chrome-candidate.zip
-9e947cd7fa0d33319995d7a29ad611f4d3cead9edc5e9cb3fb8036e0974cd9e1  inkwell-0.3.0-edge-candidate.zip
+2882bd5899cad9f1418674a173c76e75f0f1271207b806feb4d113cd08bbabda  inkwell-0.3.0-chrome-candidate.zip
+1612a00adbc09ec4f8d753c12bf956e04669a499fb3aaf3cfc5d9aed61fe380c  inkwell-0.3.0-edge-candidate.zip
 ```
 
 These identify the two local candidates. Repacking can change timestamps and hashes. Neither ZIP has been published.
@@ -57,14 +69,14 @@ These are development examples used to refine the checker. They cannot establish
 
 | Set | Mode | First input | Warm median | Warm 95th percentile |
 | --- | --- | ---: | ---: | ---: |
-| Proofreading | Offline | 81 ms | <1 ms | <1 ms |
-| Proofreading | Offline + Qwen | 2,678 ms | 105 ms | 341 ms |
+| Proofreading | Offline | 80 ms | <1 ms | <1 ms |
+| Proofreading | Offline + Qwen | 2,693 ms | 146 ms | 366 ms |
 | Contextual | Offline | <1 ms | <1 ms | <1 ms |
-| Contextual | Offline + Qwen | 269 ms | 102 ms | 370 ms |
-| Correspondence | Offline | 2 ms | <1 ms | 2 ms |
-| Correspondence | Offline + Qwen | 301 ms | 100 ms | 355 ms |
+| Contextual | Offline + Qwen | 296 ms | 118 ms | 408 ms |
+| Correspondence | Offline | 3 ms | <1 ms | 1 ms |
+| Correspondence | Offline + Qwen | 308 ms | 112 ms | 358 ms |
 
-The first assisted proofreading input started with a fresh private Ollama process. Later sets could reuse the loaded model. Warm figures exclude the first input of each set. Timings are rounded to the nearest millisecond and exclude the typing pause and rendering.
+The first assisted proofreading input started with a fresh private Ollama process. Later sets could reuse the loaded model. A local static analysis ran during part of this benchmark. Warm figures exclude the first input of each set. Timings are rounded to the nearest millisecond and exclude the typing pause and rendering.
 
 Ollama 0.40.22 ran Qwen 2.5 7B Instruct on loopback with cloud features disabled. In the earlier qualification run Gemma 4 12B timed out and its longer-context variant missed the second occurrence of a repeated error. Only Qwen completed the full benchmark. The recommendation is specific to this setup.
 

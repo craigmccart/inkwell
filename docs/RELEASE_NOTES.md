@@ -6,6 +6,7 @@
 
 - **Write in a web page.** Start typing in an ordinary text field, pause and click a marked word. Alt+Shift+G opens a suggestion from the keyboard. Escape closes the card. Apply changes one at a time, dismiss an occurrence or ignore a spelling in that field. Ctrl+Z uses the website’s own undo history.
 - **Work on a longer draft.** My Inkwell supports headings, formatting, search, undo, backups and imports from plain text, Markdown, DOCX and text-based PDFs. Documents can contain up to 400,000 characters.
+- **Import Word files.** Text that looks like HTML stays literal. The reader only turns an explicit external Word hyperlink into a link if it uses HTTP, HTTPS or mailto. Images, comments and page layout are omitted.
 - **Use it offline.** The default checks use bundled dictionaries and rules. The [browser demo](../site/README.md) uses the UK version of the same checker and saves no drafts.
 - **Ask a local model.** The optional Ollama mode checks context after a pause. Select text and press Alt+Shift+R to see writing tools. Applying a rewrite takes a separate action. Qwen 2.5 7B Instruct passed our local checks.
 

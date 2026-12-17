@@ -15,7 +15,9 @@ export async function launchExtension(
   { directory = extensionPath, viewport = { width: 1440, height: 960 } }: LaunchOptions = {},
 ): Promise<{ context: BrowserContext; worker: Worker; id: string; base: string }> {
   const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?.trim();
-  const context = await chromium.launchPersistentContext(info.outputPath('profile'), {
+  // Let Playwright own and remove the temporary profile when the context
+  // closes. Keep only intentional diagnostics in the test output directory.
+  const context = await chromium.launchPersistentContext('', {
     headless: true,
     ...(executablePath ? { executablePath } : { channel: 'chromium' }),
     viewport,
@@ -26,7 +28,9 @@ export async function launchExtension(
     args: ['--enable-unsafe-extension-debugging'],
   });
   try {
-    const session = await context.browser()!.newBrowserCDPSession();
+    const browser = context.browser()!;
+    info.annotations.push({ type: 'browser version', description: browser.version() });
+    const session = await browser.newBrowserCDPSession();
     const { id } = await session.send('Extensions.loadUnpacked', { path: directory });
     await session.detach();
     const base = `chrome-extension://${id}`;
