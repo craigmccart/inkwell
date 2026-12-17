@@ -1,0 +1,4 @@
+# Preserve verbatim upstream licence bytes, including line endings and whitespace.
+public/THIRD_PARTY_NOTICES.txt -text -whitespace
+public/WXT-LICENSE.txt -text -whitespace
+public/font-licenses/*.txt -text -whitespace

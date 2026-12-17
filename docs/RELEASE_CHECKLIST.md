@@ -1,43 +1,30 @@
-# Release checklist
+# Release checklist for 0.3.0 beta
 
-Use this checklist before handing an Inkwell build to another person or uploading it to a browser store.
+A draft PR, a public website deployment, publication of a beta and submission to a store are separate decisions.
 
-## Code and dependency gates
+## Candidate evidence
 
-- Use Node.js 22.13 or newer.
-- Install from the lockfile with `npm.cmd ci`.
-- Run `npm.cmd audit --omit=dev --audit-level=high`. Do not ship with a high or critical production advisory.
-- Run `npm.cmd audit --audit-level=high` for the full toolchain. Do not use `npm audit fix --force` without checking the proposed framework changes and rerunning every gate below.
-- Run `npm.cmd run typecheck` and `npm.cmd test`.
+- [x] Build the offline site and exercise it without remote requests.
+- [x] Check types, run unit tests, audit dependencies and regenerate bundled notices.
+- [x] Score the paired development fixtures offline and with local Qwen.
+- [x] Build and extract both ZIPs and compare every file to its build.
+- [x] Verify the installed browser harness in a fresh stable Chrome profile as well as Chromium and Edge.
+- [x] Exercise keyboard navigation, automated accessibility rules, narrow windows and 200% zoom.
+- [ ] Check the [current PR checks](https://github.com/craigmccart/inkwell/pull/10/checks) again immediately before merging.
+- [ ] Complete the manual checks below and record outcomes in [validation](VALIDATION.md).
 
-## Browser gates
+## Manual checks
 
-- Run `npm.cmd run build`.
-- Install Playwright Chromium once with `npm.cmd run test:e2e:install`, then run `npm.cmd run test:e2e`.
-- Confirm the first-run popup and options page keep checking off until the privacy checkpoint is accepted.
-- Load `.output/chrome-mv3` manually in Chrome or Edge and test one ordinary website, one contenteditable editor, and the document workspace.
-- Confirm that the popup, options page, badge count, accept, dismiss, undo, site disable, and provider error states behave as expected.
-- Confirm the generated manifest declares Chrome 119 as the minimum supported version and includes origin-fallback injection for related `data:`, `blob:` and `filesystem:` frames.
-- Run `npm.cmd run build:edge` and check that `.output/edge-mv3/manifest.json` exists.
+Use only new, unsent drafts containing invented text. Leave recipients blank. Never send a message or publish a post. Avoid any composer with pre-existing content. Remove only the new test draft you created and verify cleanup. Stop if ownership of a draft is unclear.
 
-## Local-model gates
+- [ ] In signed-in Gmail, test a new message with paragraphs and bold formatting. Type a typo, pause, review by mouse and keyboard, apply, undo and dismiss. Check that the cursor, formatting and draft text survive.
+- [ ] In the signed-in Facebook composer, repeat the checks with a fresh unsent post. Check undo, multiple paragraphs, scrolling and dismissal. Discard only this test.
+- [ ] Complete the signed-in journeys in stable Google Chrome. Record the browser and site, the date, the outcome and whether cleanup was verified.
+- [ ] Use a screen reader to navigate setup, the active field, a correction and the review sidebar. Verify that quiet checking is understandable without repeated interruption.
+- [ ] Confirm no unexpected network requests, console errors or draft loss during these journeys. Check pause, site exclusion and model unavailability.
 
-- Start Ollama or the supported local OpenAI-compatible server.
-- Test the exact model shown in settings.
-- Check spelling, grammar, punctuation, and style on short text and a multi-paragraph document.
-- Disconnect the server during a check and confirm that Inkwell reports the failure without losing the user's text.
-- Confirm that no page text is sent anywhere until the user has edited an eligible field.
-- With a cloud provider selected, confirm each website remains off until explicitly enabled and that the disclosure says workspace documents are sent to that provider when checked.
+## Publication
 
-## Packaging and sharing
+Review the PR and request explicit approval before merge. After approval, recheck the final commit, candidate hashes, licence files and support links. Ask separately before deploying Pages or uploading release binaries. Update links only when the named artifacts exist. Store listing drafts carry no permission to submit.
 
-- Review the generated manifest permissions and store disclosure text.
-- Confirm the version in `package.json` matches the intended release.
-- Generate the archive with `npm.cmd run zip` only after every gate above passes.
-- Inspect the archive contents before upload. Do not include test results, traces, credentials, local environment files or development-only source maps.
-- Extract that exact ZIP into a new empty folder, set `INKWELL_EXTENSION_PATH` to the extracted folder, and rerun `npm.cmd run test:e2e`. Do not rely only on the unzipped development build.
-- Run `node docs/store-assets/capture-store-assets.mjs` after the final Chrome build. It must produce and dimension-check the 128 x 128 icon, 440 x 280 tile and both 1280 x 800 screenshots listed in `docs/store-assets/README.md`.
-- Open each generated store PNG and check that the text is legible, no private data is visible and the screenshot matches the current extension.
-- Publish `PRIVACY.md` at a stable HTTPS URL, then confirm it opens without authentication or a repository account. Use that exact URL in the store listing.
-- In the public GitHub repository, enable Private vulnerability reporting under **Settings > Security > Code security and analysis**.
-- Keep the release as a draft until the packaged archive has passed a final manual smoke test.
+The candidate directory contains a SHA256SUMS.txt for the two ZIPs. Its archives.json includes local paths and should stay on the build machine. Review the [beta notes](RELEASE_NOTES.md) and update their publication status when a release exists.

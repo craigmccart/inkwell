@@ -1,110 +1,49 @@
 # Inkwell
 
-Inkwell is a privacy-first spelling and grammar assistant for Chromium browsers. It checks ordinary web editors and a built-in document workspace using a model you choose, including Ollama or LM Studio running on your own computer.
+A private English proofreader for Chrome and Edge. The 0.3.0 beta candidate combines a browser extension, a document editor called **My Inkwell** and a small web demo. It works offline by default. Contextual review and rewriting use an optional local Ollama model.
 
-This is a public beta for Chrome and Edge. It covers the core proofreading workflow well, but it is not presented as a complete replacement for a mature commercial writing suite.
+[Beta notes](docs/RELEASE_NOTES.md) · [Security case study](site/security.html) · [Test results and limitations](docs/VALIDATION.md) · [Privacy](PRIVACY.md) · [Build and test](TEST_INFRA.md)
 
-## What it does
+![Inkwell showing a selected spelling correction and a grammar suggestion](docs/store-assets/screenshot-writing-workspace-1280x800.png)
 
-- Checks text inputs, textareas and contenteditable editors across ordinary websites.
-- Combines offline English dictionaries and high-confidence grammar rules with contextual model suggestions.
-- Shows accessible inline underlines with Apply, Dismiss, Ignore all and Add to dictionary actions.
-- Supports British, American, Canadian, Australian and Indian English.
-- Offers standard and detailed review modes for spelling, grammar, punctuation and style.
-- Keeps a personal dictionary and global, per-site and blocklist controls.
-- Includes a local document workspace with TXT, Markdown, DOCX and PDF import, several export formats, trash and optional folder copies.
-- Connects to Ollama, LM Studio, compatible custom servers, OpenRouter, Gemini, OpenAI and Anthropic.
+## Try the demo
 
-Inkwell uses field types, autocomplete metadata, labels and common editor markers to skip recognised sensitive fields and code editors. It also respects fields which explicitly disable spellchecking. Custom fields may not expose enough information to identify them, so disable Inkwell on any site where you do not want text checked. Google Docs is not supported because its editor does not expose normal editable DOM text.
+Use Node.js 22.13 or newer and npm 10 or newer. From this checkout run the following commands.
 
-## Privacy model
-
-Inkwell has no account, analytics, advertising or developer-operated text server. Settings, provider keys, personal dictionary entries and workspace documents stay in the browser profile.
-
-Text is sent only to the provider configured by the user. Local loopback providers keep the proofreading request on the same machine. Cloud and remote custom providers require an exact origin permission, and website checking stays off for each site until the user enables it. An open workspace document is sent to the selected cloud provider when Inkwell checks it.
-
-Read [PRIVACY.md](PRIVACY.md) for the full data-handling policy and [SECURITY.md](SECURITY.md) for vulnerability reporting.
-
-## Requirements
-
-- Chrome or Edge 119 or newer.
-- Node.js 22.13 or newer to build from source.
-- A supported local model server or a user-supplied cloud API key.
-
-The default Ollama model is `qwen2.5:7b-instruct`, which gave the most reliable results during the local acceptance run. Other models can be selected, but model quality varies. Settings performs a structured proofreading check before reporting a connection as ready.
-
-## Build and load
-
-Install from the lockfile:
-
-```powershell
-npm.cmd ci
+```sh
+npm ci
+npm run build:site
 ```
 
-Build the Chrome extension:
+Open `.output/site/index.html` directly. Try accepting the first correction, dismissing the next and undoing a change. Replace the example with your own words. The demo uses the extension’s UK dictionary and rules. It makes no model requests and saves no drafts.
 
-```powershell
-npm.cmd run build
-```
+## Install the extension
 
-Open `chrome://extensions` or `edge://extensions`, enable Developer mode, choose **Load unpacked**, then select `.output/chrome-mv3`.
+1. Run `npm run build` for Chrome or `npm run build:edge` for Edge. Alternatively extract the matching candidate ZIP into a folder you intend to keep.
+2. Open `chrome://extensions` or `edge://extensions`, switch on Developer mode and choose **Load unpacked**. Select `.output/chrome-mv3`, `.output/edge-mv3` or the extracted folder containing `manifest.json`.
+3. Read the privacy notice, leave checking offline, tick the box and choose **Save settings**. Refresh any tabs that were already open.
+4. Type “We should of left earlier.” in a text area. Pause, then click the marked word or press **Alt+Shift+G**. Choose **Apply** and try **Ctrl+Z**. Press **Escape** to close a card without changing the text.
 
-The first-run settings page explains what Inkwell processes. Accept that disclosure before checking text.
+Use the toolbar popup to pause checking for 15 minutes or disable it on one site. If two assistants underline the same text, pause one of them for that site. The built-in demo runs its own checker.
 
-## Connect Ollama
+In **My Inkwell**, start a draft or import TXT, Markdown, DOCX or PDF text. Follow the underlines or review suggestions in the side panel. The editor supports formatting, document recovery and local backups. Complex layouts and scanned PDFs may need manual work. Export a backup before changing installations. Removing an extension can erase its data.
 
-Install the recommended model:
+Upgrades remove saved cloud credentials from extension storage and move unsupported provider configurations to offline checking. Any old keys remain valid with their issuers until revoked.
 
-```powershell
-ollama pull qwen2.5:7b-instruct
-```
+## Add local AI
 
-Ollama must allow the installed extension's exact origin. Open Inkwell Settings and copy the `OLLAMA_ORIGINS=chrome-extension://...` value shown under the server address. Set that value in the environment used to start Ollama, then restart Ollama. Avoid a wildcard origin.
+Install [Ollama](https://ollama.com/) and run `ollama pull qwen2.5:7b-instruct` once. The download is about 4.7 GB. The model is separate from the extension.
 
-Back in Settings, choose Ollama, fetch the model list, select the model, then choose **Save & test**.
+1. In extension Settings, choose **AI-assisted** checking. Expand the Windows instructions under **Optional AI setup**.
+2. Read the commands, choose **Copy commands** and run them together in a fresh PowerShell window. They start a separate session on port 11439 with cloud features disabled and the exact origin of this installation allowed. Moving an unpacked extension can change its ID.
+3. Choose **Use private address**, then **Fetch models**. Select Qwen and click **Save & test**. Leave the PowerShell window open while writing. Close it to end the private session.
 
-LM Studio works through the OpenAI-compatible option. Start its local server and enable CORS in LM Studio before testing the connection.
+In AI mode, automatic checks can pass text to Ollama after a pause. Select a passage and press Alt+Shift+R for writing tools, or choose **Rewrite** in the editor. Applying a change always takes a separate action. If the model is unavailable, offline spelling and rules still work. Rewriting and tone estimates require a working local model.
 
-## Verify a build
+## Scope
 
-Run the automated gates in this order:
+Desktop Chrome and Edge from version 131 are the build target. Automated tests exercise nested email composers and a real Lexical editor with formatting and undo. Signed-in Gmail and Facebook checks remain open. Review every suggested change, especially names, technical terms and dialect choices.
 
-```powershell
-npm.cmd run typecheck
-```
+This branch is a review candidate. It does not publish a website, store listing or release automatically. See the [release checklist](docs/RELEASE_CHECKLIST.md).
 
-```powershell
-npm.cmd test
-```
-
-```powershell
-npm.cmd run build
-```
-
-```powershell
-npm.cmd run test:e2e
-```
-
-```powershell
-npm.cmd run build:edge
-```
-
-The Playwright test loads the built extension into real Chromium. It proves first-run consent, model setup through a loopback fixture, trusted typing, badge updates, closed-shadow suggestions, keyboard Apply and checking inside an `srcdoc` iframe.
-
-Real-model probes are opt-in so normal tests stay deterministic. See [TEST_INFRA.md](TEST_INFRA.md) and [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md) for the complete release process.
-
-## Package for sharing
-
-Create the Chrome Web Store archive only after every release gate passes:
-
-```powershell
-npm.cmd run zip
-```
-
-The listing copy and privacy answers are in [docs/chrome-web-store-listing.md](docs/chrome-web-store-listing.md). Store artwork lives in [docs/store-assets](docs/store-assets).
-
-## Current scope
-
-Inkwell currently targets Chrome and Edge. Firefox, Safari, Google Docs, multilingual checking, collaborative documents, plagiarism detection and generative rewrite tools are not part of this beta.
-
-The model remains an untrusted adviser. Responses are schema-checked, anchored to the original text and never applied without a user action. A malicious or poor-quality model can still suggest an unhelpful edit, so review suggestions before applying them.
+[MIT licence](LICENSE) · [Bundled notices](public/THIRD_PARTY_NOTICES.txt) · [Report a security issue](SECURITY.md)

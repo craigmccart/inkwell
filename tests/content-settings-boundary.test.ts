@@ -97,7 +97,7 @@ describe('content-script settings boundary', () => {
         cloudAllowedSites: [],
       },
     });
-    expect(mocks.stop).toHaveBeenCalledTimes(1);
+    expect(mocks.stop).not.toHaveBeenCalled();
 
     onRuntimeMessage?.({
       t: 'contentSettingsChanged',
@@ -108,7 +108,7 @@ describe('content-script settings boundary', () => {
         cloudAllowedSites: ['top.example'],
       },
     });
-    expect(mocks.startWatcher).toHaveBeenCalledTimes(2);
+    expect(mocks.startWatcher).toHaveBeenCalledTimes(1);
 
     onRuntimeMessage?.({
       t: 'contentSettingsChanged',
@@ -123,7 +123,7 @@ describe('content-script settings boundary', () => {
         cloudAllowedSites: [],
       },
     });
-    expect(mocks.stop).toHaveBeenCalledTimes(2);
+    expect(mocks.stop).not.toHaveBeenCalled();
   });
 
   it('keeps checking off when a stored block entry is an equivalent FQDN spelling', async () => {

@@ -11,10 +11,11 @@ const chromeMock = setupChromeMock();
 describe('Inkwell E2E & Integration Test Suite', () => {
   beforeEach(async () => {
     // Clear storage and callbacks
+    Object.assign(chrome,{permissions:{request:vi.fn(async()=>true),contains:vi.fn(async()=>true)}});
     chromeMock.store.clear();
     chromeMock.changeListeners.clear();
     chromeMock.store.set('settings', {
-      ...DEFAULT_SETTINGS,
+      ...DEFAULT_SETTINGS, checkingMode: 'ai-assisted',
       dataConsentVersion: CURRENT_DATA_CONSENT_VERSION,
     });
 
@@ -37,6 +38,10 @@ describe('Inkwell E2E & Integration Test Suite', () => {
 
     // Inject index.html layout directly into the test runner's document body
     document.body.innerHTML = html;
+    // This suite isolates the existing checking/document controller through its text projection.
+    // Real formatting, rich selection and undo are exercised in rich-editor and installed-browser tests.
+    document.getElementById('rich-editor')?.remove();
+    localStorage.clear();
 
     // Reset module cache so main.ts re-initializes on dynamic import
     vi.resetModules();
@@ -262,7 +267,7 @@ describe('Inkwell E2E & Integration Test Suite', () => {
         const textarea = document.getElementById('editor-textarea') as HTMLTextAreaElement;
         textarea.value = 'Their was a problem in this draft.';
         textarea.dispatchEvent(new Event('input'));
-        await new Promise((resolve) => setTimeout(resolve, 1001));
+        await new Promise((resolve) => setTimeout(resolve, 481));
 
         const connect = chrome.runtime.connect as unknown as ReturnType<typeof vi.fn>;
         const port = connect.mock.results.at(-1)?.value;
@@ -299,19 +304,13 @@ describe('Inkwell E2E & Integration Test Suite', () => {
         expect(checks).toHaveLength(4);
       });
 
-      it('SUG-1.3d: pauses a large remote-provider check until continuation is explicit', async () => {
+      it('SUG-1.3d: pauses a large local model check until continuation is explicit', async () => {
         chromeMock.store.set('settings', {
-          ...DEFAULT_SETTINGS,
+          ...DEFAULT_SETTINGS, checkingMode: 'ai-assisted',
           dataConsentVersion: CURRENT_DATA_CONSENT_VERSION,
-          provider: {
-            ...DEFAULT_SETTINGS.provider,
-            kind: 'openai',
-            baseUrl: 'https://api.openai.com/v1',
-            model: 'gpt-4.1-mini',
-          },
         });
         const textarea = document.getElementById('editor-textarea') as HTMLTextAreaElement;
-        textarea.value = 'A useful sentence for a long document. '.repeat(900);
+        textarea.value = 'A useful sentence for a long document. '.repeat(4200);
         textarea.dispatchEvent(new Event('input'));
 
         await new Promise((resolve) => setTimeout(resolve, 1150));
@@ -321,21 +320,22 @@ describe('Inkwell E2E & Integration Test Suite', () => {
         const checksBeforeContinue = port.postMessage.mock.calls
           .map((call: unknown[]) => call[0])
           .filter((message: { t?: string }) => message.t === 'check');
-        expect(checksBeforeContinue).toHaveLength(10);
+        expect(checksBeforeContinue).toHaveLength(60);
         expect(document.querySelector('.workspace-check-paused')?.textContent).toContain(
-          'Checked sections 1 to 10',
+          'Checked sections 1 to 60',
         );
         expect(document.getElementById('btn-check-now')?.textContent).toBe('Continue check');
 
         (document.getElementById('btn-check-now') as HTMLButtonElement).click();
-        await new Promise((resolve) => setTimeout(resolve, 150));
+        await vi.waitFor(() => expect(document.querySelector('.workspace-check-paused')?.textContent)
+          .toContain('Checked sections 1 to 120'), { timeout: 2500 });
 
         const checksAfterContinue = port.postMessage.mock.calls
           .map((call: unknown[]) => call[0])
           .filter((message: { t?: string }) => message.t === 'check');
-        expect(checksAfterContinue).toHaveLength(20);
+        expect(checksAfterContinue).toHaveLength(120);
         expect(document.querySelector('.workspace-check-paused')?.textContent).toContain(
-          'Checked sections 1 to 20',
+          'Checked sections 1 to 120',
         );
       });
 
@@ -359,20 +359,14 @@ describe('Inkwell E2E & Integration Test Suite', () => {
 
       it('SUG-1.3f: a rate-limit retry resumes the current batch without losing progress', async () => {
         chromeMock.store.set('settings', {
-          ...DEFAULT_SETTINGS,
+          ...DEFAULT_SETTINGS, checkingMode: 'ai-assisted',
           dataConsentVersion: CURRENT_DATA_CONSENT_VERSION,
-          provider: {
-            ...DEFAULT_SETTINGS.provider,
-            kind: 'openai',
-            baseUrl: 'https://api.openai.com/v1',
-            model: 'gpt-4.1-mini',
-          },
         });
         const main = await import('../entrypoints/dashboard/main');
         main.__setRateLimitCooldownForTests(10);
-        const paragraphs = Array.from({ length: 25 }, (_, index) => {
+        const paragraphs = Array.from({ length: 135 }, (_, index) => {
           const lead = index === 0 ? 'Their was a problem. ' : `Section ${index + 1}. `;
-          const marker = index === 10 ? 'TRIGGER_SINGLE_RATE_LIMIT ' : '';
+          const marker = index === 60 ? 'TRIGGER_SINGLE_RATE_LIMIT ' : '';
           return `${lead}${marker}${'Useful context words. '.repeat(50)}`;
         });
         const textarea = document.getElementById('editor-textarea') as HTMLTextAreaElement;
@@ -382,41 +376,36 @@ describe('Inkwell E2E & Integration Test Suite', () => {
         await new Promise((resolve) => setTimeout(resolve, 1200));
         expect(document.querySelectorAll('.suggestion-card.grammar')).toHaveLength(1);
         expect(document.querySelector('.workspace-check-paused')?.textContent).toContain(
-          'Checked sections 1 to 10',
+          'Checked sections 1 to 60',
         );
 
         (document.getElementById('btn-check-now') as HTMLButtonElement).click();
-        await new Promise((resolve) => setTimeout(resolve, 350));
+        await vi.waitFor(() => expect(document.querySelector('.workspace-check-paused')?.textContent)
+          .toContain('Checked sections 1 to 120'), { timeout: 2500 });
 
         const connect = chrome.runtime.connect as unknown as ReturnType<typeof vi.fn>;
         const port = connect.mock.results.at(-1)?.value;
         const checks = port.postMessage.mock.calls
           .map((call: unknown[]) => call[0])
           .filter((message: { t?: string }) => message.t === 'check');
-        expect(checks.length).toBeGreaterThanOrEqual(20);
-        expect(checks.slice(10).every((message: { text: string }) => !message.text.includes('Their was')))
+        expect(checks.length).toBeGreaterThanOrEqual(120);
+        expect(checks.slice(60).every((message: { text: string }) => !message.text.includes('Their was')))
           .toBe(true);
         expect(document.querySelectorAll('.suggestion-card.grammar')).toHaveLength(1);
         expect(document.querySelector('.workspace-check-paused')?.textContent).toContain(
-          'Checked sections 1 to 20',
+          'Checked sections 1 to 120',
         );
       });
 
       it('SUG-1.3g: a manual retry cancels the armed automatic continuation', async () => {
         chromeMock.store.set('settings', {
-          ...DEFAULT_SETTINGS,
+          ...DEFAULT_SETTINGS, checkingMode: 'ai-assisted',
           dataConsentVersion: CURRENT_DATA_CONSENT_VERSION,
-          provider: {
-            ...DEFAULT_SETTINGS.provider,
-            kind: 'openai',
-            baseUrl: 'https://api.openai.com/v1',
-            model: 'gpt-4.1-mini',
-          },
         });
         const main = await import('../entrypoints/dashboard/main');
         main.__setRateLimitCooldownForTests(600);
-        const paragraphs = Array.from({ length: 35 }, (_, index) => {
-          const marker = index === 10 ? 'TRIGGER_SINGLE_RATE_LIMIT ' : '';
+        const paragraphs = Array.from({ length: 135 }, (_, index) => {
+          const marker = index === 60 ? 'TRIGGER_SINGLE_RATE_LIMIT ' : '';
           return `Section ${index + 1}. ${marker}${'Useful context words. '.repeat(50)}`;
         });
         const textarea = document.getElementById('editor-textarea') as HTMLTextAreaElement;
@@ -429,9 +418,10 @@ describe('Inkwell E2E & Integration Test Suite', () => {
         expect(document.querySelector('.checker-error')).not.toBeNull();
 
         (document.getElementById('btn-check-now') as HTMLButtonElement).click();
-        await new Promise((resolve) => setTimeout(resolve, 200));
+        await vi.waitFor(() => expect(document.querySelector('.workspace-check-paused')?.textContent)
+          .toContain('Checked sections 1 to 120'), { timeout: 2500 });
         expect(document.querySelector('.workspace-check-paused')?.textContent).toContain(
-          'Checked sections 1 to 20',
+          'Checked sections 1 to 120',
         );
         const connect = chrome.runtime.connect as unknown as ReturnType<typeof vi.fn>;
         const port = connect.mock.results.at(-1)?.value;
@@ -446,7 +436,7 @@ describe('Inkwell E2E & Integration Test Suite', () => {
           .filter((message: { t?: string }) => message.t === 'check');
         expect(checksAfterOldTimer).toHaveLength(checksAfterManualRetry.length);
         expect(document.querySelector('.workspace-check-paused')?.textContent).toContain(
-          'Checked sections 1 to 20',
+          'Checked sections 1 to 120',
         );
       });
 
@@ -455,14 +445,14 @@ describe('Inkwell E2E & Integration Test Suite', () => {
         const readability = document.getElementById('readability-score') as HTMLDivElement;
 
         // Long complex sentence should have lower readability score
-        textarea.value = 'Inkwell is a sophisticated software application designed to facilitate grammatical editing of complex literary articles.';
+        textarea.value = 'Inkwell is a sophisticated software application designed to facilitate grammatical editing of complex literary articles. '.repeat(10);
         textarea.dispatchEvent(new Event('input'));
 
         const initialText = readability.textContent || '';
         const initialScore = parseInt(initialText.replace(/[^0-9]/g, '')) || 0;
 
         // Simple text should have higher readability score
-        textarea.value = 'The dog is big. The cat is small. We like them.';
+        textarea.value = 'The dog is big. The cat is small. We like them. '.repeat(10);
         textarea.dispatchEvent(new Event('input'));
 
         const newText = readability.textContent || '';
@@ -571,7 +561,7 @@ describe('Inkwell E2E & Integration Test Suite', () => {
         expect(trashItems[0]!.querySelector('.doc-title')?.textContent).toBe('Trash Target');
       });
 
-      it('DSH-1.5: navigation tab clicks toggle view visibility', () => {
+      it('DSH-1.5: navigation tab clicks toggle view visibility', async () => {
         const navActive = document.getElementById('nav-active-docs') as HTMLButtonElement;
         const navTrash = document.getElementById('nav-trash') as HTMLButtonElement;
         const navSettings = document.getElementById('nav-settings') as HTMLButtonElement;
@@ -582,17 +572,20 @@ describe('Inkwell E2E & Integration Test Suite', () => {
         const recentHeading = document.querySelector('.document-index-heading') as HTMLDivElement;
 
         navTrash.click();
+        await new Promise(resolve=>setTimeout(resolve,0));
         expect(docList.style.display).toBe('none');
         expect(trashList.style.display).toBe('block');
         expect(settingsView.style.display).toBe('none');
         expect(recentHeading.style.display).toBe('none');
 
         navSettings.click();
+        await new Promise(resolve=>setTimeout(resolve,0));
         expect(docList.style.display).toBe('none');
         expect(trashList.style.display).toBe('none');
         expect(settingsView.style.display).toBe('block');
 
         navActive.click();
+        await new Promise(resolve=>setTimeout(resolve,0));
         expect(docList.style.display).toBe('block');
         expect(trashList.style.display).toBe('none');
         expect(settingsView.style.display).toBe('none');
@@ -694,20 +687,18 @@ describe('Inkwell E2E & Integration Test Suite', () => {
       });
 
       it('STR-1.5: settings modifications are written to local storage', async () => {
-        const kindSelect = document.getElementById('settings-provider-kind') as HTMLSelectElement;
         const modelInput = document.getElementById('settings-provider-model') as HTMLInputElement;
         const saveBtn = document.getElementById('settings-save-btn') as HTMLButtonElement;
 
-        kindSelect.value = 'openai';
-        modelInput.value = 'gpt-4o';
+        modelInput.value = 'test:local';
         saveBtn.click();
 
         await new Promise((resolve) => setTimeout(resolve, 50));
 
         const saved = (await chrome.storage.local.get('settings'))['settings'];
         expect(saved).toBeDefined();
-        expect(saved.provider.kind).toBe('openai');
-        expect(saved.provider.model).toBe('gpt-4o');
+        expect(saved.provider.kind).toBe('ollama');
+        expect(saved.provider.model).toBe('test:local');
       });
     });
   });
@@ -952,9 +943,9 @@ describe('Inkwell E2E & Integration Test Suite', () => {
 
         // It should handle the error, keep the app functional, and render a warning badge
         expect(textarea.value).toBe('Overriding quota');
-        const warning = document.getElementById('storage-warning');
+        const warning = document.getElementById('save-status');
         expect(warning).not.toBeNull();
-        expect(warning?.textContent).toContain('Storage Quota Exceeded');
+        expect(warning?.textContent).toContain('Couldn’t save');
 
         setSpy.mockRestore();
       });
@@ -1223,20 +1214,18 @@ describe('Inkwell E2E & Integration Test Suite', () => {
       const navSettings = document.getElementById('nav-settings') as HTMLButtonElement;
       navSettings.click();
 
-      const kindSelect = document.getElementById('settings-provider-kind') as HTMLSelectElement;
       const modelInput = document.getElementById('settings-provider-model') as HTMLInputElement;
       const saveBtn = document.getElementById('settings-save-btn') as HTMLButtonElement;
 
-      kindSelect.value = 'anthropic';
-      modelInput.value = 'claude-3-5-sonnet';
+      modelInput.value = 'test:local';
       saveBtn.click();
 
       await new Promise((resolve) => setTimeout(resolve, 50));
 
       const settings = (await chrome.storage.local.get('settings'))['settings'];
       expect(settings).toBeDefined();
-      expect(settings.provider.kind).toBe('anthropic');
-      expect(settings.provider.model).toBe('claude-3-5-sonnet');
+      expect(settings.provider.kind).toBe('ollama');
+      expect(settings.provider.model).toBe('test:local');
     });
 
     it('T4_SCEN_05: Pasting Large Document & Quality Check Flow', async () => {
@@ -1360,53 +1349,12 @@ describe('Inkwell E2E & Integration Test Suite', () => {
       expect(title.querySelector('img')).toBeNull();
     });
 
-    it('DS-1: switching provider kind auto-fills the default model and saves the matching base URL', async () => {
-      (document.getElementById('nav-settings') as HTMLButtonElement).click();
-      const kindSelect = document.getElementById('settings-provider-kind') as HTMLSelectElement;
-      const modelInput = document.getElementById('settings-provider-model') as HTMLInputElement;
-
-      kindSelect.value = 'openrouter';
-      kindSelect.dispatchEvent(new Event('change'));
-      expect(modelInput.value).toBe('openai/gpt-5-mini');
-
-      (document.getElementById('settings-save-btn') as HTMLButtonElement).click();
-      await new Promise((resolve) => setTimeout(resolve, 50));
-
-      const settings = (await chrome.storage.local.get('settings'))['settings'];
-      expect(settings.provider.kind).toBe('openrouter');
-      expect(settings.provider.baseUrl).toBe('https://openrouter.ai/api');
-      expect(settings.provider.model).toBe('openai/gpt-5-mini');
+    it('offers a local model without cloud controls or API keys', () => {
+      expect(document.getElementById('settings-api-key')).toBeNull();
+      expect(document.getElementById('settings-provider-kind')).toBeNull();
+      expect(document.getElementById('settings-provider-model')).toBeTruthy();
     });
 
-    it('DS-2: saving with an API key stores the secret for the selected provider and clears the field', async () => {
-      (document.getElementById('nav-settings') as HTMLButtonElement).click();
-      const kindSelect = document.getElementById('settings-provider-kind') as HTMLSelectElement;
-      kindSelect.value = 'gemini';
-      kindSelect.dispatchEvent(new Event('change'));
-
-      const keyInput = document.getElementById('settings-api-key') as HTMLInputElement;
-      keyInput.value = 'AIza-test-key';
-      (document.getElementById('settings-save-btn') as HTMLButtonElement).click();
-      await new Promise((resolve) => setTimeout(resolve, 50));
-
-      const secrets = (await chrome.storage.local.get('secrets'))['secrets'];
-      expect(secrets.gemini).toBe('AIza-test-key');
-      expect(keyInput.value).toBe('');
-    });
-
-    it('DS-3: API key field hides for local providers and shows for cloud ones', async () => {
-      (document.getElementById('nav-settings') as HTMLButtonElement).click();
-      const kindSelect = document.getElementById('settings-provider-kind') as HTMLSelectElement;
-      const keyField = document.getElementById('settings-api-key-field') as HTMLElement;
-
-      kindSelect.value = 'ollama';
-      kindSelect.dispatchEvent(new Event('change'));
-      expect(keyField.hidden).toBe(true);
-
-      kindSelect.value = 'openrouter';
-      kindSelect.dispatchEvent(new Event('change'));
-      expect(keyField.hidden).toBe(false);
-    });
 
     it('DS-4: Test connection reports the background result', async () => {
       (globalThis.chrome.runtime.sendMessage as any) = vi.fn(async () => ({ ok: true }));
@@ -1419,7 +1367,7 @@ describe('Inkwell E2E & Integration Test Suite', () => {
       expect(status.textContent).toContain('Connected');
     });
 
-    it('DS-5: Test connection saves the pending form (provider + key) before testing', async () => {
+    it('DS-5: Test connection saves the pending form (local model) before testing', async () => {
       let settingsAtTestTime: any = null;
       (globalThis.chrome.runtime.sendMessage as any) = vi.fn(async (msg: any) => {
         if (msg?.t === 'testConnection') {
@@ -1430,23 +1378,13 @@ describe('Inkwell E2E & Integration Test Suite', () => {
       });
       (document.getElementById('nav-settings') as HTMLButtonElement).click();
 
-      // User picks OpenRouter and pastes a key, but does NOT press Save…
-      const kindSelect = document.getElementById('settings-provider-kind') as HTMLSelectElement;
-      kindSelect.value = 'openrouter';
-      kindSelect.dispatchEvent(new Event('change'));
-      const keyInput = document.getElementById('settings-api-key') as HTMLInputElement;
-      keyInput.value = 'sk-or-fresh-key';
+      (document.getElementById('settings-provider-model') as HTMLInputElement).value = 'test:local';
 
       // …then hits Test connection straight away.
       (document.getElementById('settings-test-btn') as HTMLButtonElement).click();
       await new Promise((resolve) => setTimeout(resolve, 50));
 
-      // The background must have seen the OpenRouter config, not the stale one.
-      expect(settingsAtTestTime?.provider?.kind).toBe('openrouter');
-      expect(settingsAtTestTime?.provider?.baseUrl).toBe('https://openrouter.ai/api');
-      const secrets = (await chrome.storage.local.get('secrets'))['secrets'];
-      expect(secrets.openrouter).toBe('sk-or-fresh-key');
-      expect(keyInput.value).toBe('');
+      expect(settingsAtTestTime?.provider).toMatchObject({kind:'ollama', model:'test:local'});
     });
 
     it('CS-5: never claims "clear" for text that has not been checked', async () => {
@@ -1618,7 +1556,7 @@ describe('Inkwell E2E & Integration Test Suite', () => {
       expect(checksAfter).toBeGreaterThan(checksBefore);
     });
 
-    it('DS-6: Fetch models fills the model datalist from the background', async () => {
+    it('DS-6: Fetch models exposes all choices in a dropdown and saves the selected model', async () => {
       (globalThis.chrome.runtime.sendMessage as any) = vi.fn(async (msg: any) => {
         if (msg?.t === 'listModels') return { ok: true, models: ['gemini-2.5-flash', 'gemini-2.5-flash-lite'] };
         return { ok: true };
@@ -1628,10 +1566,17 @@ describe('Inkwell E2E & Integration Test Suite', () => {
       (document.getElementById('settings-fetch-models') as HTMLButtonElement).click();
       await new Promise((resolve) => setTimeout(resolve, 50));
 
-      const options = document.querySelectorAll('#settings-model-list option');
+      const options = document.querySelectorAll('#settings-model-list option[data-available-model]');
       expect(options.length).toBe(2);
       const status = document.getElementById('settings-status') as HTMLElement;
       expect(status.textContent).toContain('2 models');
+      const chooser = document.getElementById('settings-model-list') as HTMLSelectElement;
+      expect(chooser.tagName).toBe('SELECT');
+      chooser.value = 'gemini-2.5-flash-lite';
+      chooser.dispatchEvent(new Event('change'));
+      (document.getElementById('settings-save-btn') as HTMLButtonElement).click();
+      await vi.waitFor(async () => expect((await chrome.storage.local.get('settings')).settings.provider.model).toBe('gemini-2.5-flash-lite'));
+
     });
 
     it('VS-5: trashing the open doc from the editor returns to the hub', async () => {

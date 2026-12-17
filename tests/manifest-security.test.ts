@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import config from '../wxt.config';
 
 describe('manifest provider permissions', () => {
-  it('keeps cloud provider origins optional until the user selects one', () => {
+  it('does not request access to remote AI endpoints', () => {
     const manifest = config.manifest as Record<string, unknown>;
     const required = manifest.host_permissions as string[];
     const optional = manifest.optional_host_permissions as string[];
@@ -12,11 +12,11 @@ describe('manifest provider permissions', () => {
     expect(required).not.toContain('https://api.anthropic.com/*');
     expect(required).not.toContain('https://openrouter.ai/*');
     expect(required).not.toContain('https://generativelanguage.googleapis.com/*');
-    expect(optional).toEqual(['https://*/*']);
+    expect(optional).toBeUndefined();
   });
 
-  it('requires the Chromium storage APIs used to isolate secrets and frame state', () => {
+  it('requires Chromium page margin boxes as well as the storage security APIs', () => {
     const manifest = config.manifest as Record<string, unknown>;
-    expect(manifest.minimum_chrome_version).toBe('119');
+    expect(manifest.minimum_chrome_version).toBe('131');
   });
 });

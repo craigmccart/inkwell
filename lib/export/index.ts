@@ -1,5 +1,8 @@
 // Exports a document to disk. Everything happens locally in the page.
 import { buildDocx } from './docx';
+import { documentHtml } from '../editor/document';
+import { EXPORT_SIGNATURE, exportMarkDataUrl, printMarkDataUrl } from './branding';
+import type { JSONContent } from '@tiptap/core';
 
 export type ExportFormat = 'txt' | 'md' | 'docx' | 'pdf';
 
@@ -51,8 +54,8 @@ function escapeHtml(s: string): string {
  * output can be asserted directly — driving Chrome's print dialog in a test
  * blocks the renderer, so the markup is verified here instead.
  */
-export function buildPrintHtml(title: string, text: string): string {
-  const paragraphs = text
+export function buildPrintHtml(title: string, text: string, rich?: JSONContent): string {
+  const paragraphs = rich ? documentHtml(rich) : text
     .replace(/\r\n?/g, '\n')
     .split(/\n{2,}/)
     .map((block) => `<p>${escapeHtml(block)}</p>`)
@@ -61,7 +64,10 @@ export function buildPrintHtml(title: string, text: string): string {
   return `<!doctype html>
 <html lang="en-GB"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title>
 <style>
-  @page { size: A4; margin: 20mm; }
+  @page {
+    size: A4; margin: 20mm;
+    @bottom-center { content: url("${printMarkDataUrl}") "  ${EXPORT_SIGNATURE}";font:9pt Arial,sans-serif;color:#69616d;vertical-align:middle; }
+  }
   html { -webkit-print-color-adjust: exact; }
   body {
     font-family: Georgia, 'Times New Roman', serif;
@@ -80,14 +86,20 @@ export function buildPrintHtml(title: string, text: string): string {
     border-bottom: 1px solid #d8d2c4;
   }
   p { margin: 0 0 0.9em; orphans: 3; widows: 3; white-space: pre-wrap; }
-  @media print { .no-print { display: none; } }
+  .export-signature { display:flex;align-items:center;justify-content:center;gap:6px;margin-top:32px;font:9pt/1.4 Arial,sans-serif;color:#69616d; }
+  .export-signature img { width:16px;height:16px; }
+  @media print {
+    .no-print { display: none; }
+    body { padding:0; }
+    .export-signature { display:none; }
+  }
   .no-print {
     position: fixed; top: 12px; right: 12px;
     font-family: system-ui, sans-serif; font-size: 13px;
   }
   .no-print button {
     font: inherit; font-weight: 600; padding: 8px 16px; border-radius: 8px;
-    border: none; background: #c2410c; color: #fff; cursor: pointer;
+    border: none; background: #29252f; color: #fff; cursor: pointer;
   }
 </style></head>
 <body>
@@ -96,13 +108,14 @@ export function buildPrintHtml(title: string, text: string): string {
 <div id="ink-body">
 ${paragraphs}
 </div>
+<footer class="export-signature"><img src="${exportMarkDataUrl}" alt="" width="16" height="16"><span>${EXPORT_SIGNATURE}</span></footer>
 </body></html>`;
 }
 
-export function openPrintView(title: string, text: string): boolean {
+export function openPrintView(title: string, text: string, rich?: JSONContent): boolean {
   // A Blob URL rather than writing into an about:blank window: Chrome replaces
   // that initial document asynchronously, which silently wiped the content.
-  const url = URL.createObjectURL(new Blob([buildPrintHtml(title, text)], { type: 'text/html' }));
+  const url = URL.createObjectURL(new Blob([buildPrintHtml(title, text, rich)], { type: 'text/html' }));
   const win = window.open(url, '_blank', 'width=820,height=900');
   if (!win) {
     URL.revokeObjectURL(url);
@@ -133,13 +146,13 @@ export function openPrintView(title: string, text: string): boolean {
   return true;
 }
 
-export function exportDocument(format: ExportFormat, title: string, text: string): boolean {
+export function exportDocument(format: ExportFormat, title: string, text: string, rich?: JSONContent, markdown?: string): boolean {
   switch (format) {
     case 'pdf':
-      return openPrintView(title, text);
+      return openPrintView(title, text, rich);
     case 'docx':
       download(
-        new Blob([buildDocx(text, title) as BlobPart], {
+        new Blob([buildDocx(text, title, rich) as BlobPart], {
           type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
         }),
         safeFilename(title, 'docx'),
@@ -147,7 +160,7 @@ export function exportDocument(format: ExportFormat, title: string, text: string
       return true;
     case 'md':
       download(
-        new Blob([`# ${title}\n\n${text}\n`], { type: 'text/markdown;charset=utf-8' }),
+        new Blob([markdown ?? `# ${title}\n\n${text}\n`], { type: 'text/markdown;charset=utf-8' }),
         safeFilename(title, 'md'),
       );
       return true;

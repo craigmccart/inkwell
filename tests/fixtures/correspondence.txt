@@ -1,0 +1,76 @@
+Hello Aisha, thanks for sending the slides. I really [apprecaite|appreciate] it.
+I hope you had a good break. We [didnt|didn't] mean to disturb you.
+Will you be [availible|available] for a quick call on Wednesday?
+I was on leave yesterday, so my [apoloigies|apologies] for the slow reply.
+Tom asked me to [foward|forward] this to you.
+The next [assesment|assessment] is on Tuesday.
+I'm a [beginer|beginner] and I've got a lot to learn.
+Thanks for [your're|your] help with the renewal.
+We've [chose|chosen] a different provider for now.
+We should [of|have] spotted that in the first review.
+I work as [engineer|an engineer] at a small start-up.
+We need [an|a] European supplier for the next order.
+We booked [a|an] extra room at the hotel.
+I think [your|you're] right about the figures.
+Hi Sam, [can can|can] you give me a ring later?
+The customers [is|are] still waiting outside.
+Her younger brother [play|plays] football every Sunday.
+Sorry[ ,|,] I won't be able to make it today.
+Please contact me if [there|their] plans change.
+The change should have no [affect|effect] on performance.
+He left his keys [in in|in] the front door.
+I really [dont|don't] want to miss the last train.
+One of the reports [are|is] missing from the pack.
+I wish I'd [knew|known] about this last week.
+She [have|has] already shared the details.
+I can't remember [weather|whether] I replied to that email.
+The house has lost [it's|its] roof in the storm.
+We need a little more [infomation|information] before we can help.
+My favourite [restaraunt|restaurant] is just around the corner.
+The results are much better [then|than] we expected.
+I'm happy to meet at 11.30 am if that suits you.
+Our head office is in Reading, near the station.
+Cheers for that, I owe you one!
+Sorry to chase. Any news on this?
+It was lovely to see you both at the weekend.
+Ta! See you in a bit.
+Absolute legend. Nice one, mate.
+We managed to get a university place for her.
+I work with a user research team and an accessibility specialist.
+I’ve just got back from the hospital and I’m shattered.
+My aunt and uncle live in Newcastle upon Tyne.
+His favourite hobby is reading about the history of art.
+The price of two coffees is enough to cover the fare.
+It took us an hour and a half to get home.
+We should of course talk it through first.
+Do you mind my going to the meeting instead?
+Their home is on the corner of King Street.
+We want our new starters to feel at home.
+She's going to send the report when it's ready.
+I'll put the spare keys over there.
+The football team are playing at home this week.
+The jury have reached their verdict.
+The engineer knew that that change had already been approved.
+If I were you, I'd take the earlier train.
+I recommend that she attend in person.
+Does he work at the hospital? He used to live near me.
+The children played together while the adults talked.
+The pull request is ready for review. I've added a regression test too.
+Our GitHub Actions workflow runs on Linux and Windows.
+There’s no need to reset your account or change your password.
+We're using a password manager and passkeys where we can.
+Set the timeout to 30 seconds and retry the request once.
+The engineer said the backend was healthy after the hotfix.
+Please check the logs for the staging environment.
+We disabled the plugin and cleared the cache.
+The supplier confirmed that the update is backwards compatible.
+The postcode is SW1A 1AA, but please use the side entrance.
+The total came to £32.50 with VAT.
+Send the notes to alex.smith+notes@example.co.uk tomorrow.
+The test case includes the value `dont` and the field customer_id.
+We need to know your right to work status before you start.
+Do you know what the weather will be like on Sunday?
+She is chair of the committee this year.
+He works as an engineer in the Midlands.
+I had a look at the new hotfixes before lunch.
+We have no evidence that the change will affect our customers.

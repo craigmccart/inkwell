@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Try Inkwell, a private writing assistant with offline English proofreading and optional local AI.">
+  <title>Security case study | Inkwell</title>
+  <link rel="icon" href="assets/brand-mark.svg">
+  <link rel="stylesheet" href="style.css">
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+  <a class="wordmark" href="index.html"><img src="assets/brand-mark.svg" width="36" height="36" alt="">Inkwell</a>
+  <nav aria-label="Main"><a href="index.html#try">Try it</a><a href="security.html">Security</a><a href="privacy.html">Privacy</a><a class="install" href="help.html#install">Get Inkwell <span aria-hidden="true">↗</span></a></nav>
+</header>
+<main id="main" class="article">
+<p class="eyebrow">Security case study</p><h1>Who gets to read your draft?</h1>
+<p class="intro">A browser assistant needs access to the place where you write. Inkwell limits what happens next.</p>
+<h2>Start with the field</h2>
+<p>The browser needs permission to run the checker on HTTP and HTTPS pages and their frames. Automatic checking waits for consent and a real edit. Clicking into a prefilled box leaves its text alone. Inkwell checks the field again before processing the text or applying a correction, because websites can change a writing field into a login or payment control.</p>
+<p>The background worker checks the request, the current settings and the top-level website. A disabled site stays disabled inside its frames. Browser storage holds preferences, dictionaries and drafts. The extra storage allowance is for larger documents and recovery copies.</p>
+<h2>Check the model behind the address</h2><p>A loopback address alone says little about where inference runs. Inkwell checks Ollama’s local-only status and installed model metadata before sending text. It refuses remote providers and redirects. The private launcher uses a separate local port so the normal server can keep its settings.</p><p>This assumes a trustworthy Ollama process. Another program on the computer could impersonate a local service. The extension cannot prove how an arbitrary process handles data.</p>
+<h2>Treat suggestions as untrusted</h2>
+<p>A draft can contain instructions aimed at the model. Inkwell separates the passage from its prompt, checks the shape of the reply and matches each quoted span to the original. The extension displays suggested wording as text. The model has no tools to execute code or send messages.</p>
+<p>Applying a correction takes a separate click or keypress. If the page moved focus, changed the text or set a character limit the suggestion would exceed, Inkwell stops. If a website refuses an edit, Inkwell leaves the site’s value alone.</p>
+<h2>Keep imported text separate from the page</h2>
+<p>CodeQL flagged the Word reader for treating text as HTML. The reader parses XML in a separate document and copies only text and supported formatting into the editor. A browser test imports text containing link and bold tags, reopens the draft and verifies the tags are still ordinary text. Only explicit Word hyperlinks with an allowed address become clickable.</p>
+<h2>Test the advice as well as the code</h2><p>The first local AI run changed correct phrases such as “could of course” and tried to edit parts of email addresses. Testing both faulty and correct passages exposed those failures. The checker now protects those spans and keeps the offline result available during inference.</p>
+<h2>Results and limits</h2>
+<p>Across 500 short examples, the offline checker caught 182 of 192 planted mistakes. Adding Qwen 2.5 7B Instruct brought that to 189. Neither mode offered extra edits in this run. One model response included output the checker rejected. We used these examples to improve the rules, so the scores do not predict accuracy on new writing.</p>
+<p>The first AI pass over our correspondence examples suggested changing valid British usage such as “the jury have”. We added a check for collective nouns and kept those examples in the suite. Missing articles still cause trouble.</p>
+<p>In a Chrome test with AI enabled, the editor showed its first spelling suggestion 545 ms after typing stopped. A separate check with a cold Qwen model took 2.69 seconds on the same computer. Showing offline results first lets the writer carry on while the model works.</p>
+<p>A browser test deliberately connected to a local service that reported cloud features enabled. It received only status checks. Offline corrections stayed available and the review showed what was missing.</p>
+<p>Tests use disposable browser profiles, a nested email composer and a real Lexical editor. Signed-in Gmail and Facebook still need manual checks. Explore the <a href="https://github.com/craigmccart/inkwell/pull/10">beta review, measurements and test fixtures</a>.</p>
+</main>
+<footer>
+  <span>Inkwell · 0.3.0 beta</span>
+  <nav aria-label="Footer"><a href="compatibility.html">Compatibility</a><a href="support.html">Help</a><a href="https://github.com/craigmccart/inkwell">GitHub</a><a href="assets/THIRD_PARTY_NOTICES.txt">Licences</a></nav>
+</footer>
+</body>
+</html>

@@ -38,6 +38,7 @@ describe('FieldController lifecycle', () => {
     const field = document.createElement('textarea');
     field.value = text;
     document.body.appendChild(field);
+    vi.spyOn(field, 'getBoundingClientRect').mockReturnValue(new DOMRect(20, 40, 360, 120));
 
     let inputListener: EventListener | null = null;
     let compositionEndListener: EventListener | null = null;
@@ -82,14 +83,15 @@ describe('FieldController lifecycle', () => {
 
   function seedIssues(runtime: ReturnType<typeof setup>, issues: IssueDto[]) {
     runtime.controller.activate();
+    runtime.input(true);
     const internal = runtime.controller as unknown as {
-      chunks: Array<{ hash: string }>;
-      issuesByHash: Map<string, IssueDto[]>;
+      chunks: Array<{ text: string }>;
+      issuesByText: Map<string, IssueDto[]>;
       currentIssues: DocIssue[];
       render(): void;
       showCard(issueId: string, anchor: { left: number; top: number; width: number; height: number }): void;
     };
-    internal.issuesByHash.set(internal.chunks[0]!.hash, issues);
+    internal.issuesByText.set(internal.chunks[0]!.text, issues);
     internal.render();
     return internal;
   }
@@ -113,7 +115,9 @@ describe('FieldController lifecycle', () => {
 
   it('requires a trusted edit before checking and uses an unguessable request ID', async () => {
     const runtime = setup();
+    const reads = vi.spyOn(runtime.field, 'value', 'get');
     runtime.controller.activate();
+    runtime.controller.settingsChanged();
 
     await vi.advanceTimersByTimeAsync(801);
     expect(runtime.port.check).not.toHaveBeenCalled();
@@ -125,6 +129,7 @@ describe('FieldController lifecycle', () => {
     runtime.compositionEnd(false);
     await vi.advanceTimersByTimeAsync(801);
     expect(runtime.port.check).not.toHaveBeenCalled();
+    expect(reads).not.toHaveBeenCalled();
 
     runtime.input(true);
     await vi.advanceTimersByTimeAsync(801);
@@ -258,6 +263,65 @@ describe('FieldController lifecycle', () => {
     expect(runtime.addToDictionary).toHaveBeenCalledWith('Recieve');
   });
 
+  it('keeps other marks during a correction but checks the new text before claiming completion', async () => {
+    const runtime = setup('recieve and Recieve and sentance');
+    const internal = seedIssues(runtime, repeatedSpellingIssues());
+    const first = internal.currentIssues[0]!;
+    const original = runtime.field.value;
+    Object.defineProperty(document, 'execCommand', {
+      configurable: true,
+      value: (_op: string, _ui: boolean, value: string) => {
+        runtime.field.setRangeText(value, runtime.field.selectionStart, runtime.field.selectionEnd);
+        return true;
+      },
+    });
+    try {
+      internal.showCard(first.id, {left: 20, top: 30, width: 60, height: 18});
+      getOverlayHost().cardLayer.querySelector<HTMLButtonElement>('.ink-card-btn-apply')!.click();
+      internal.render();
+      expect(runtime.field.value).toBe('receive and Recieve and sentance');
+      expect(internal.currentIssues.map(s => s.original)).toEqual(['Recieve', 'sentance']);
+      expect(internal.issuesByText.has(original)).toBe(false);
+      expect(internal.issuesByText.has(runtime.field.value)).toBe(false);
+      expect(runtime.reportStatus).toHaveBeenLastCalledWith({phase: 'checking', count: 0});
+      await vi.advanceTimersByTimeAsync(500);
+      expect(runtime.port.check).toHaveBeenCalledTimes(1);
+      expect(runtime.port.check.mock.calls[0]![2]).toBe(runtime.field.value);
+    } finally {
+      Reflect.deleteProperty(document, 'execCommand');
+    }
+  });
+
+  it('does not render a delayed response after a field becomes sensitive', async () => {
+    const runtime = setup('recieve and Recieve and sentance');
+    runtime.controller.activate();
+    runtime.input(true);
+    await vi.advanceTimersByTimeAsync(500);
+    const [requestId, chunkHash, , receive] = runtime.port.check.mock.calls[0]!;
+    runtime.field.setAttribute('aria-label', 'Verification code');
+    receive({t:'result', requestId, chunkHash, issues:repeatedSpellingIssues()});
+    await vi.runAllTimersAsync();
+    expect(getOverlayHost().statusLayer.hidden).toBe(true);
+    expect(runtime.reportStatus).toHaveBeenLastCalledWith({phase:'idle', count:0});
+    expect(runtime.port.cancel).toHaveBeenCalledWith([requestId]);
+  });
+
+  it('ignores a stale correction even when the quoted word has stayed at the same offset', () => {
+    const runtime = setup('recieve and Recieve and sentance');
+    const internal = seedIssues(runtime, repeatedSpellingIssues());
+    internal.showCard(internal.currentIssues[0]!.id, {left: 20, top: 30, width: 60, height: 18});
+    const insert = vi.fn();
+    Object.defineProperty(document, 'execCommand', { configurable: true, value: insert });
+    try {
+      runtime.field.value = 'recieve is what I meant to type';
+      getOverlayHost().cardLayer.querySelector<HTMLButtonElement>('.ink-card-btn-apply')!.click();
+      expect(insert).not.toHaveBeenCalled();
+      expect(runtime.field.value).toBe('recieve is what I meant to type');
+    } finally {
+      Reflect.deleteProperty(document, 'execCommand');
+    }
+  });
+
   it('Ignore all suppresses every casing of a spelling in that field', () => {
     const runtime = setup('recieve and Recieve and sentance');
     const internal = seedIssues(runtime, repeatedSpellingIssues());
@@ -292,6 +356,7 @@ describe('FieldController lifecycle', () => {
   it('removes the raw cached issue when a qualified stale suggestion cannot be applied', () => {
     const runtime = setup('The text changed before the click.');
     runtime.controller.activate();
+    runtime.input(true);
     const sourceIssue = {
       id: 'raw-hash',
       type: 'spelling' as const,
@@ -302,10 +367,10 @@ describe('FieldController lifecycle', () => {
       explanation: 'Correct the spelling.',
     };
     const internal = runtime.controller as unknown as {
-      issuesByHash: Map<string, typeof sourceIssue[]>;
+      issuesByText: Map<string, typeof sourceIssue[]>;
       apply(issue: DocIssue): void;
     };
-    internal.issuesByHash.set('chunk-hash', [sourceIssue]);
+    internal.issuesByText.set(runtime.field.value, [sourceIssue]);
 
     internal.apply({
       ...sourceIssue,
@@ -315,6 +380,6 @@ describe('FieldController lifecycle', () => {
       chunkHash: 'chunk-hash',
     });
 
-    expect(internal.issuesByHash.get('chunk-hash')).toEqual([]);
+    expect(internal.issuesByText.get(runtime.field.value)).toEqual([]);
   });
 });

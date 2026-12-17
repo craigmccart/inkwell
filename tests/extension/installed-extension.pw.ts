@@ -1,5 +1,5 @@
+import { extensionPath, launchExtension } from '../helpers/extension';
 import {
-  chromium,
   expect,
   test,
   type BrowserContext,
@@ -17,10 +17,6 @@ import {
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 
-const extensionPath = path.resolve(
-  process.env.INKWELL_EXTENSION_PATH?.trim() || '.output/chrome-mv3',
-);
-const customChromium = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?.trim();
 const fixtureModel = 'inkwell-smoke';
 
 function makeTextPdf(text: string): Buffer {
@@ -91,8 +87,12 @@ async function startFixtureServer(): Promise<{
       }
 
       const requestUrl = new URL(request.url ?? '/', 'http://127.0.0.1');
+      if (requestUrl.pathname === '/api/status') {
+        sendJson(response,{cloud:{disabled:true}});
+        return;
+      }
       if (requestUrl.pathname === '/api/tags') {
-        sendJson(response, { models: [{ name: fixtureModel }] });
+        sendJson(response, { models: [fixtureModel, 'alpha:latest', 'beta:small', 'gamma:large', 'delta:instruct'].map(name => ({ name, size: 500 })) });
         return;
       }
 
@@ -101,7 +101,10 @@ async function startFixtureServer(): Promise<{
         const raw = await requestBody(request);
         const parsed = JSON.parse(raw) as { messages?: Array<{ content?: string }> };
         const prompt = parsed.messages?.map((message) => message.content ?? '').join('\n') ?? '';
-        const issues = prompt.includes('I will recieve the parcel today. She walk to work every day.')
+        if(prompt.includes('You are a writing assistant.')){sendJson(response,{message:{content:JSON.stringify({text:'A clearer sentence.'})}});return;}
+        const issues = prompt.includes('Please recieve the parcel. We will recieve another parcel tomorrow.')
+          ? [1,2].map(occurrence=>({type:'spelling',original:'recieve',replacement:'receive',explanation:'Correct both misspellings.',occurrence}))
+          : prompt.includes('I will recieve the parcel today. She walk to work every day.')
           ? [
               {
                 type: 'spelling',
@@ -168,8 +171,10 @@ async function startFixtureServer(): Promise<{
             </head>
             <body>
               <label for="subject">Subject</label><input id="subject" type="text">
+              <div id="compose" role="textbox" aria-label="Message Body" aria-multiline="true" contenteditable="true" spellcheck="true"><div>Hi Taylor,</div><div><b>Project notes</b></div></div>
+              <input id="search" type="search">
               <label for="draft">Draft</label><textarea id="draft"></textarea>
-              <div id="article-editor" role="textbox" aria-label="Article" contenteditable="true"></div>
+              <div id="article-editor" role="textbox" aria-label="Article" contenteditable="true" data-lexical-editor="true" spellcheck="false"></div>
               <div id="nested-editor" role="textbox" aria-label="Formatted article" contenteditable="true">
                 <p><strong id="format-token">Keep this:</strong> <span id="nested-input"></span></p>
               </div>
@@ -247,12 +252,6 @@ async function stopFixtureServer(server: Server): Promise<void> {
   });
 }
 
-async function extensionIdentity(context: BrowserContext): Promise<{ id: string; worker: Worker }> {
-  let worker = context.serviceWorkers()[0];
-  worker ??= await context.waitForEvent('serviceworker');
-  return { id: new URL(worker.url()).host, worker };
-}
-
 function attribute(node: CdpNode, name: string): string | undefined {
   const attributes = node.attributes ?? [];
   const index = attributes.indexOf(name);
@@ -328,16 +327,9 @@ test('the installed extension checks and fixes common web editor types', async (
   let context: BrowserContext | undefined;
 
   try {
-    context = await chromium.launchPersistentContext(testInfo.outputPath('profile'), {
-      headless: true,
-      ...(customChromium ? { executablePath: customChromium } : { channel: 'chromium' }),
-      args: [
-        `--disable-extensions-except=${extensionPath}`,
-        `--load-extension=${extensionPath}`,
-      ],
-    });
-
-    const { id, worker } = await extensionIdentity(context);
+    const installed = await launchExtension(testInfo);
+    context = installed.context;
+    const { id, worker } = installed;
     expect(id).toMatch(/^[a-p]{32}$/);
 
     await test.step('fresh install stays off until privacy consent is explicit', async () => {
@@ -350,9 +342,14 @@ test('the installed extension checks and fixes common web editor types', async (
       const options = await context!.newPage();
       await options.goto(`chrome-extension://${id}/options.html`);
       await expect(options.locator('#data-consent')).not.toBeChecked();
+      await options.locator('#checking-mode').selectOption('ai-assisted');
       await options.locator('#base-url').fill(fixtureUrl);
-      await options.locator('#model').fill(fixtureModel);
       await options.locator('#data-consent').check();
+      await options.getByRole('button', { name: 'Fetch models', exact: true }).click();
+      await expect(options.locator('#models-hint')).toContainText('5 models available');
+      await expect(options.locator('#model-list option[data-available-model]')).toHaveCount(5);
+      await options.getByLabel('Model', { exact: true }).selectOption(fixtureModel);
+
       await options.getByRole('button', { name: 'Save & test' }).click();
       await expect(options.locator('#save-result')).toContainText('Saved and connected');
       await expect(options.locator('#data-consent')).toBeDisabled();
@@ -364,7 +361,14 @@ test('the installed extension checks and fixes common web editor types', async (
       const dashboard = await context!.newPage();
       await dashboard.goto(`chrome-extension://${id}/dashboard.html`);
       await expect(dashboard.locator('#hub-heading')).toHaveText('Docs');
-      await expect(dashboard.getByRole('button', { name: 'New doc', exact: true }).first()).toBeVisible();
+      await expect(dashboard.locator('#btn-new-doc-hub')).toBeVisible();
+      await dashboard.locator('#nav-settings').click();
+      await dashboard.locator('#settings-fetch-models').click();
+      await expect(dashboard.locator('#settings-status')).toContainText('5 models available');
+      await expect(dashboard.locator('#settings-model-list option[data-available-model]')).toHaveCount(5);
+      await dashboard.getByLabel('Model', { exact: true }).selectOption(fixtureModel);
+      await dashboard.locator('#settings-save-btn').click();
+      await expect(dashboard.locator('#settings-status')).toHaveText('Saved.');
       await dashboard.close();
     });
 
@@ -384,8 +388,8 @@ test('the installed extension checks and fixes common web editor types', async (
     await test.step('workspace pauses a large local-model check for explicit continuation', async () => {
       const dashboard = await context!.newPage();
       await dashboard.goto(`chrome-extension://${id}/dashboard.html`);
-      await dashboard.getByText('Browser PDF smoke', { exact: true }).click();
-      await dashboard.locator('#editor-textarea').fill(
+      await dashboard.locator('#document-list').getByText('Browser PDF smoke', { exact: true }).click();
+      await dashboard.getByRole('textbox',{name:'Document editor',exact:true}).fill(
         'A useful sentence for a long local document. '.repeat(2500),
       );
       await dashboard.locator('#btn-check-now').click();
@@ -476,6 +480,133 @@ test('the installed extension checks and fixes common web editor types', async (
       expect(state.chatRequests).toBeGreaterThanOrEqual(2);
       expect(diagnostics).toEqual([]);
 
+      await page.close();
+    });
+
+    await test.step('website selected rewrites require Apply and preserve native undo',async()=>{
+      const page=await context!.newPage();await page.goto(`${fixtureUrl}/`);const cdp=await context!.newCDPSession(page);await cdp.send('DOM.enable');
+      for(const selector of ['#draft','#article-editor']){
+        const field=page.locator(selector);await field.fill('A rather unclear sentence.');await field.press('ControlOrMeta+a');
+        expect(await closedShadowNode(cdp,'ink-assist-rewrite-with-ai')).toBeUndefined();
+        await field.press('Alt+Shift+r');
+        await waitForClosedShadowNode(cdp, 'ink-assist-rewrite-with-ai');
+        await page.keyboard.press('Escape');
+        await expect(field).toBeFocused();
+        expect(await field.evaluate(el => el instanceof HTMLTextAreaElement
+          ? el.value.slice(el.selectionStart, el.selectionEnd)
+          : window.getSelection()?.toString())).toBe('A rather unclear sentence.');
+        await page.keyboard.press('Alt+Shift+r');
+        const action=await waitForClosedShadowNode(cdp,'ink-assist-rewrite-with-ai');await cdp.send('DOM.focus',{backendNodeId:action.backendNodeId});await page.keyboard.press('Enter');
+        const apply=await waitForClosedShadowNode(cdp,'ink-assist-apply');
+        expect(await field.evaluate(el=>(el as HTMLTextAreaElement).value ?? el.textContent)).toBe('A rather unclear sentence.');
+        await cdp.send('DOM.focus',{backendNodeId:apply.backendNodeId});await page.keyboard.press('Enter');
+        await expect.poll(()=>field.evaluate(el=>(el as HTMLTextAreaElement).value ?? el.textContent)).toBe('A clearer sentence.');
+        await field.press('ControlOrMeta+z');await expect.poll(()=>field.evaluate(el=>(el as HTMLTextAreaElement).value ?? el.textContent)).toBe('A rather unclear sentence.');
+      }
+      await page.close();
+    });
+    await test.step('an HTTP page can review rewrites even without clipboard support', async () => {
+      const page = await context!.newPage();
+      await page.route('http://inkwell.test/**', route => route.fulfill({
+        contentType: 'text/html', body: '<textarea aria-label="Letter" rows="5" cols="40"></textarea>',
+      }));
+      await page.goto('http://inkwell.test/letter');
+      const cdp = await context!.newCDPSession(page);
+      await cdp.send('DOM.enable');
+      expect(await page.evaluate(() => !!navigator.clipboard)).toBe(false);
+      const field = page.locator('textarea');
+      await field.fill('A rather unclear sentence.');
+      await field.press('ControlOrMeta+a');
+      await field.press('Alt+Shift+r');
+      await waitForClosedShadowNode(cdp, 'ink-assist-rewrite-with-ai');
+      await page.keyboard.press('Enter');
+      const copy = await waitForClosedShadowNode(cdp, 'ink-assist-copy');
+      await cdp.send('DOM.focus', {backendNodeId: copy.backendNodeId});
+      await page.keyboard.press('Enter');
+      await expect.poll(async () => {
+        const tree = await cdp.send('Accessibility.getFullAXTree');
+        return tree.nodes.some(n => String(n.name?.value).includes('Clipboard unavailable'));
+      }).toBe(true);
+      await expect(field).toHaveValue('A rather unclear sentence.');
+      await page.screenshot({path: testInfo.outputPath('rewrite-review.png')});
+      await page.keyboard.press('Escape');
+      await expect(field).toBeFocused();
+      await page.close();
+    });
+    await test.step('Lexical-style fields offer an offline review bubble that follows scrolling', async () => {
+      await worker.evaluate(async () => {
+        const { settings } = await chrome.storage.local.get('settings');
+        await chrome.storage.local.set({ settings: { ...settings, checkingMode: 'offline' } });
+      });
+      const requestsBefore = state.chatRequests;
+      const page = await context!.newPage();
+      await page.goto(`${fixtureUrl}/`);
+      const cdp = await context!.newCDPSession(page);
+      await cdp.send('DOM.enable');
+      const field = page.locator('#article-editor');
+      const original = 'I recieve teh parcel.';
+      await field.fill(original);
+      const launcher = await waitForClosedShadowNode(cdp, 'ink-status-review');
+      await cdp.send('DOM.focus', { backendNodeId: launcher.backendNodeId });
+      await page.keyboard.press('Enter');
+      const card = await waitForClosedShadowNode(cdp, 'ink-card');
+      const before = await cdp.send('DOM.getBoxModel', { backendNodeId: card.backendNodeId });
+      await page.evaluate(() => window.scrollBy(0, 100));
+      await expect.poll(async () => {
+        const after = await cdp.send('DOM.getBoxModel', { backendNodeId: card.backendNodeId });
+        return Math.round(before.model.border[1]! - after.model.border[1]!);
+      }).toBe(100);
+      await page.screenshot({ path: testInfo.outputPath('lexical-suggestion-card.png') });
+      await page.keyboard.press('Escape');
+      await expect.poll(() => closedShadowNode(cdp, 'ink-card')).toBeUndefined();
+      // Escape restores keyboard focus to the same launcher, even after scroll.
+      await page.keyboard.press('Enter');
+      const apply = await waitForClosedShadowNode(cdp, 'ink-card-btn-apply');
+      await cdp.send('DOM.focus', { backendNodeId: apply.backendNodeId });
+      await page.keyboard.press('Enter');
+      await expect(field).not.toHaveText(original);
+      await field.press('ControlOrMeta+z');
+      await expect(field).toHaveText(original);
+      const nextLauncher = await waitForClosedShadowNode(cdp, 'ink-status-review');
+      await cdp.send('DOM.focus', { backendNodeId: nextLauncher.backendNodeId });
+      await page.keyboard.press('Enter');
+      const dismiss = await waitForClosedShadowNode(cdp, 'ink-card-btn-dismiss');
+      await cdp.send('DOM.focus', { backendNodeId: dismiss.backendNodeId });
+      await page.keyboard.press('Enter');
+      await expect(field).toHaveText(original);
+      await expect.poll(async () => {
+        const status = await closedShadowNode(cdp, 'ink-status');
+        return status && attribute(status, 'hidden') === undefined;
+      }).toBe(true);
+      expect(state.chatRequests).toBe(requestsBefore);
+      await page.screenshot({ path: testInfo.outputPath('lexical-offline-review.png') });
+      await page.close();
+    });
+
+    await test.step('Gmail-style nested compose preserves formatting, checks after a pause and supports undo', async () => {
+      const page = await context!.newPage();
+      await page.goto(fixtureUrl + '/');
+      const cdp = await context!.newCDPSession(page);
+      await cdp.send('DOM.enable');
+      const body = page.getByRole('textbox', { name: 'Message Body' });
+      await body.click();
+      await body.press('ControlOrMeta+End');
+      await body.press('Enter');
+      await page.keyboard.type('I will recieve the notes.');
+      expect(await closedShadowNode(cdp, 'ink-card')).toBeUndefined();
+      const segment = await waitForClosedShadowNode(cdp, 'ink-seg');
+      expect(await closedShadowNode(cdp, 'ink-card')).toBeUndefined();
+      const { model } = await cdp.send('DOM.getBoxModel', { backendNodeId: segment.backendNodeId });
+      await page.mouse.click(model.border[0]! + 2, model.border[1]! + 1);
+      const button = await waitForClosedShadowNode(cdp, 'ink-card-btn-apply');
+      await cdp.send('DOM.focus', { backendNodeId: button.backendNodeId });
+      await page.keyboard.press('Enter');
+      await expect(body).toContainText('I will receive the notes.');
+      await expect(body.locator('b').first()).toHaveText('Project notes');
+      await body.press('ControlOrMeta+z');
+      await expect(body).toContainText('I will recieve the notes.');
+      await page.locator('#search').fill('recieve');
+      await expect.poll(() => closedShadowNode(cdp, 'ink-seg')).toBeUndefined();
       await page.close();
     });
 

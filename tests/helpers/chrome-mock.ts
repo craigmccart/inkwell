@@ -111,6 +111,7 @@ export function setupChromeMock() {
       lastError: undefined,
       id: 'mock-extension-id',
       getURL: vi.fn((path: string) => `chrome-extension://mock-extension-id/${path}`),
+      getContexts: vi.fn(async () => []),
       openOptionsPage: vi.fn(async () => undefined),
       sendMessage: vi.fn(async () => ({ host: null, siteDisabled: false, issueCount: 0 })),
       connect: vi.fn(({ name }: { name: string }) => {
@@ -274,7 +275,10 @@ export function setupChromeMock() {
       }),
     },
     tabs: {
+      getCurrent: vi.fn(async () => undefined),
       create: vi.fn(async () => ({ id: 1 })),
+      query: vi.fn(async () => []),
+      update: vi.fn(async () => ({ id: 1 })),
     },
   } as unknown as typeof chrome;
 

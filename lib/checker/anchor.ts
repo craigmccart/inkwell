@@ -214,6 +214,15 @@ export function anchorIssues(
         ? matchLeadingCase(matched, raw.replacement.trim())
         : raw.replacement.trim();
     if (replacement === matched) continue; // resolved to a no-op after casing
+    // A model sometimes turns a valid inline aside into a separate sentence
+    // and calls the new capital a spelling fix. Reject that precise no-benefit
+    // rewrite while retaining real errors within parenthetical text.
+    const splitAside=matched.replace(/([^\s.!?])(\s+)\(([a-z])/g,
+      (_all,before:string,space:string,first:string)=>`${before}.${space}(${first.toUpperCase()}`);
+    if(splitAside!==matched && replacement===splitAside)continue;
+    const commonAsideOpener=/^(?:you|we|it|they|this|that|these|those|the|a|an|our|your)\b/;
+    if(commonAsideOpener.test(matched) && /[^\s.!?]\s+\(\s*$/.test(chunkText.slice(0,start)) &&
+      replacement===matched[0]!.toUpperCase()+matched.slice(1))continue;
 
     located.push({
       id: issueId(raw),

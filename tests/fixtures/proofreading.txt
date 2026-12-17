@@ -1,0 +1,152 @@
+I will [recieve|receive] the parcel on Tuesday.
+We [beleive|believe] the paperwork is complete.
+My appointment is [tommorow|tomorrow] morning.
+He found [teh|the] missing cable.
+This will [definately|definitely] help.
+The receipt looks [wierd|weird] to me.
+Keep these files [seperate|separate] for now.
+The incident [occured|occurred] during lunch.
+We have [alot|a lot] of work to do.
+Did you get my new [adress|address]?
+We can [accomodate|accommodate] another guest.
+I want to [acheive|achieve] this by May.
+Would you [recomend|recommend] the longer course?
+The team is [comming|coming] by train.
+Please wait [untill|until] Friday.
+Use the test [enviroment|environment] for this change.
+The deployment was [sucessful|successful].
+I am [writting|writing] to confirm the dates.
+Have you [recieved|received] our invoice?
+They forgot [thier|their] tickets.
+I forgot [wich|which] account I used.
+Please [rember|remember] to call.
+The [documment|document] needs a signature.
+Send the [mesage|message] to Jo.
+This is my [favourit|favourite] route home.
+I left the [windw|window] open.
+The [computor|computer] is running slowly.
+Our [buisness|business] needs reliable backups.
+I found an [exampel|example] in the manual.
+We need [additonal|additional] evidence.
+The sample uses the wrong [color|colour].
+Meet me in the town [center|centre].
+Can you [organize|organise] the workshop?
+I [recognize|recognise] that building.
+She [organized|organised] the charity event.
+The [colors|colours] look lovely.
+The application [recognizes|recognises] new devices.
+Choose a [colored|coloured] pencil.
+[Their|There] is a spare copy upstairs.
+[Their|There] were warnings in the logs.
+[Their|There] are two open tickets.
+[Your|You're] welcome to join us.
+I think [your|you're] going to like it.
+Thanks, [your|you're] very kind.
+You could [of|have] told me sooner.
+We should [of|have] left at six.
+They might [of|have] missed the train.
+I would [of|have] called first.
+He must [of|have] read the update.
+Yesterday [i|I] was at home.
+Perhaps [i|I] should ring tomorrow.
+Sorry, [i|I] didn't see that.
+Yes, [i|I]’ll bring some milk.
+Please send [the the|the] file by noon.
+It [is is|is] nearly ready.
+I put it [in in|in] the folder.
+He came [to to|to] the meeting.
+Thanks [for for|for] your patience.
+Read the terms [and and|and] conditions.
+There [was was|was] no warning.
+We need [a|an] orange cable.
+This is [a|an] urgent request.
+She has [a|an] interesting idea.
+Send me [a|an] email.
+They spotted [a|an] owl.
+We found [an|a] new solution.
+I bought [an|a] blue shirt.
+He filed [an|a] report yesterday.
+They [was|were] in the office.
+We [was|were] looking at the dashboard.
+You [was|were] right about the date.
+She [have|has] a new job.
+He [have|has] two accounts.
+They [has|have] another meeting.
+We [has|have] limited access.
+It [are|is] working again.
+We [is|are] nearly finished.
+They [is|are] ready.
+I [has|have] a question.
+Thanks[ ,|,] Sam.
+Hello[ ,|,] everyone.
+Are you free[ ?|?]
+Please check this[ .|.]
+Good news[ !|!]
+Before lunch[,,|,] check the report.
+Is this yours[? ?|?]
+That was close[! !|!]
+She [walk|walks] home each evening.
+He [write|writes] reports every Friday.
+The results [is|are] encouraging.
+My colleague [work|works] in London.
+The two applications [needs|need] updates.
+The students [was|were] waiting outside.
+The meeting [start|starts] at nine.
+I [seen|saw] her yesterday.
+I have [wrote|written] the summary.
+He [go|goes] to the gym every week.
+We [has been|have been] here all day.
+She [don't|doesn't] understand the question.
+The manager [want|wants] a copy.
+Thanks for your welcome email.
+Your welcome message made my day.
+We could of course speak on Friday.
+You should of course check the figures first.
+The organisation uses OAuth, TypeScript and Kubernetes to analyse colour data.
+The login page supports passkeys and multi-factor authentication.
+Check the GitHub pull request before merging.
+The API returned HTTP 503.
+The JSON parser rejected the request.
+Please review `user.recieve` before the next release.
+Contact teh@example.com for details.
+Visit https://example.com/teh for the notes.
+We had had enough.
+I know that that was intentional.
+He is a university lecturer.
+She waited for an hour.
+A user signed in today.
+The train leaves at 16:30.
+Thanks, Craig. I’ll be there.
+See you soon 👍
+The report is ready (if you have time to read it).
+Keep the original Markdown file.
+The colour of the centre panel looks fine.
+My favourite café is closed today.
+The invoice totals £43.50.
+Is the new version available yet?
+We need a one-way ticket.
+Can she have a copy?
+He asked whether I was available.
+The system checks credentials locally.
+Please confirm your [attendence|attendance] before noon.
+It was [neccessary|necessary] to move the desk.
+Can you check [wether|whether] the file exists?
+The visitors [was|were] very polite.
+They [prefers|prefer] the earlier train.
+This should [of|have] arrived in March.
+I bought [a|an] extra notebook.
+She opened [the the|the] gate for us.
+My [neighbourd|neighbour] has two cats.
+After dinner [i|I] read the paper.
+Do you remember where we parked[ ?|?]
+The [libary|library] closes at six.
+I queued at the post office.
+The café on Queen Street opens at eight.
+The family travelled by coach.
+My colour scheme uses grey and white.
+We could of course try again.
+Where does he work?
+She gave me a useful tip.
+It's been a busy week.
+He asked for an honest answer.
+The children have already eaten.

@@ -40,11 +40,22 @@ jobs:
       - name: Run tests
         run: npm test
 
+      - name: Verify distributable notices
+        run: |
+          npm run notices
+          git diff --exit-code -- public/THIRD_PARTY_NOTICES.txt
+
+      - name: Validate the static website
+        run: npm run build:site
+
       - name: Build the Chrome extension
         run: npm run build
 
       - name: Install Playwright Chromium
         run: npx --no-install playwright install --with-deps chromium
+
+      - name: Exercise the offline browser demo
+        run: npm run test:site
 
       - name: Smoke-test the installed extension
         run: npm run test:e2e

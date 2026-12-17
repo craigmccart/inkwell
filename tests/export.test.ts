@@ -34,9 +34,29 @@ describe('zip writer', () => {
     const zip = createZip([{ name: 'ünï.txt', content: 'héllo — wörld … 😀' }]);
     expect(await readZipEntry(zip.buffer as ArrayBuffer, 'ünï.txt')).toBe('héllo — wörld … 😀');
   });
+
+  it('stores binary logo bytes without UTF-8 conversion and keeps their checksum', () => {
+    const payload = Uint8Array.from([137,80,78,71,13,10,26,10,0,255,128]);
+    const zip = createZip([{name:'logo.png',content:payload}]);
+    const view = new DataView(zip.buffer);
+    const offset = 30 + view.getUint16(26,true) + view.getUint16(28,true);
+    expect(zip.slice(offset,offset+payload.length)).toEqual(payload);
+    expect(view.getUint32(14,true)).toBe(zlibCrc32(payload) >>> 0);
+  });
 });
 
 describe('docx export', () => {
+  it('puts attribution in a repeated footer, not in the editable document body', async () => {
+    const buf=buildDocx('My own words.').buffer as ArrayBuffer;
+    const body=await readZipEntry(buf,'word/document.xml');
+    const footer=await readZipEntry(buf,'word/footer1.xml');
+    const relationships=await readZipEntry(buf,'word/_rels/document.xml.rels');
+    expect(body).toContain('w:footerReference');expect(body).not.toContain('Made with Inkwell');
+    expect(footer).toContain('Made with Inkwell');expect(footer).toContain('r:embed="inkwellMark"');
+    expect(relationships).toContain('Target="footer1.xml"');
+    expect(await readZipEntry(buf,'word/_rels/footer1.xml.rels')).toContain('Target="media/inkwell.png"');
+    expect(await extractDocxText(buf)).toBe('My own words.');
+  });
   async function roundTrip(text: string, title?: string): Promise<string> {
     const bytes = buildDocx(text, title);
     return extractDocxText(bytes.buffer as ArrayBuffer);
