@@ -1,3 +1,4 @@
+import type { WritingGoals } from '../settings/schema';
 import { CHECK_PORT, type PortRequest, type PortResponse } from '../messaging/protocol';
 
 const PING_INTERVAL_MS = 20_000;
@@ -6,6 +7,7 @@ const RECONNECT_DELAY_MS = 250;
 interface Outstanding {
   chunkHash: string;
   text: string;
+  goals?: WritingGoals;
   handler: (r: PortResponse) => void;
 }
 
@@ -25,10 +27,11 @@ export class PortClient {
     chunkHash: string,
     text: string,
     handler: (r: PortResponse) => void,
+    goals?: WritingGoals,
   ): void {
     if (this.dead) return;
-    this.outstanding.set(requestId, { chunkHash, text, handler });
-    this.post({ t: 'check', requestId, chunkHash, text });
+    this.outstanding.set(requestId, { chunkHash, text, handler, goals });
+    this.post({ t: 'check', requestId, chunkHash, text, ...(goals ? { goals } : {}) });
     this.updatePing();
   }
 
@@ -89,14 +92,14 @@ export class PortClient {
   private resend(): void {
     if (this.dead) return;
     for (const [requestId, o] of this.outstanding) {
-      this.post({ t: 'check', requestId, chunkHash: o.chunkHash, text: o.text });
+      this.post({ t: 'check', requestId, chunkHash: o.chunkHash, text: o.text, ...(o.goals ? { goals: o.goals } : {}) });
     }
   }
 
   private onMessage(msg: PortResponse): void {
     const o = this.outstanding.get(msg.requestId);
     if (!o) return;
-    this.outstanding.delete(msg.requestId);
+    if (msg.t !== 'result' || !msg.provisional) this.outstanding.delete(msg.requestId);
     this.updatePing();
     o.handler(msg);
   }

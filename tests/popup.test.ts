@@ -29,6 +29,39 @@ describe('popup workspace navigation', () => {
     });
   });
 
+  it('recognises its own document editor and reuses that tab', async () => {
+    await chrome.storage.local.set({ settings: { ...DEFAULT_SETTINGS, dataConsentVersion: 1 } });
+    vi.mocked(chrome.tabs.query).mockResolvedValueOnce([{ id: 42, url: chrome.runtime.getURL('dashboard.html') + '?source=bookmark' }] as chrome.tabs.Tab[]);
+    await import('../entrypoints/popup/main');
+    await vi.waitFor(() => expect(document.getElementById('editor-notice')?.hidden).toBe(false));
+    expect(document.getElementById('page-controls')?.hidden).toBe(true);
+    expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
+    document.getElementById('open-workspace')?.click();
+    await vi.waitFor(() => expect(chrome.tabs.update).toHaveBeenCalledWith(42, { active: true }));
+    expect(chrome.tabs.create).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    'chrome-extension://another-extension/dashboard.html',
+    'https://example.com/dashboard.html',
+    'chrome-extension://mock-extension-id/options.html',
+    'chrome-extension://mock-extension-id/dashboard.html.evil',
+  ])('keeps ordinary controls for a different page: %s', async url => {
+    vi.mocked(chrome.tabs.query).mockResolvedValueOnce([{ id: 42, url }] as chrome.tabs.Tab[]);
+    await import('../entrypoints/popup/main');
+    await vi.waitFor(() => expect(chrome.runtime.sendMessage).toHaveBeenCalled());
+    expect(document.getElementById('editor-notice')?.hidden).toBe(true);
+    expect(document.getElementById('page-controls')?.hidden).toBe(false);
+  });
+
+  it.each([false, true])('keeps paused checking and privacy setup clear in the editor popup (consented=%s)', async consented => {
+    await chrome.storage.local.set({ settings: { ...DEFAULT_SETTINGS, enabled: false, dataConsentVersion: consented ? 1 : 0 } });
+    vi.mocked(chrome.tabs.query).mockResolvedValueOnce([{ id: 42, url: chrome.runtime.getURL('dashboard.html') }] as chrome.tabs.Tab[]);
+    await import('../entrypoints/popup/main');
+    await vi.waitFor(() => expect(document.getElementById('editor-notice')?.hidden).toBe(false));
+    expect(document.getElementById('editor-notice-copy')?.textContent).toContain(consented ? 'paused' : 'privacy setup');
+  });
+
   it('persists a quick spelling toggle and dialect choice', async () => {
     await import('../entrypoints/popup/main');
     await Promise.resolve();
@@ -49,9 +82,11 @@ describe('popup workspace navigation', () => {
     await Promise.resolve();
     await Promise.resolve();
 
-    const savedSettings = (await chrome.storage.local.get('settings')).settings;
-    expect(savedSettings.categories.spelling).toBe(false);
-    expect(savedSettings.dialect).toBe('en-US');
+    await vi.waitFor(async () => {
+      const savedSettings = (await chrome.storage.local.get('settings')).settings;
+      expect(savedSettings?.categories.spelling).toBe(false);
+      expect(savedSettings?.dialect).toBe('en-US');
+    });
   });
 
   it('does not describe a failed page check as clean writing', async () => {
@@ -85,64 +120,27 @@ describe('popup workspace navigation', () => {
     expect((document.getElementById('toggle-global') as HTMLInputElement).checked).toBe(false);
   });
 
-  it('uses the site toggle as explicit cloud-provider consent', async () => {
-    await chrome.storage.local.set({
-      settings: {
-        ...DEFAULT_SETTINGS,
-        dataConsentVersion: 1,
-        provider: { ...DEFAULT_SETTINGS.provider, kind: 'openai' },
-        cloudAllowedSites: [],
-      },
-    });
-    (chrome.runtime.sendMessage as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
-      enabled: true,
-      host: 'example.test',
-      siteDisabled: true,
-      issueCount: 0,
-      checkPhase: 'idle',
-    });
-
+  it('pauses checks temporarily without overriding blocked sites', async () => {
+    await chrome.storage.local.set({settings:{...DEFAULT_SETTINGS,dataConsentVersion:1,disabledSites:['private.test']}});
+    vi.spyOn(window, 'close').mockImplementation(() => {});
     await import('../entrypoints/popup/main');
-    await vi.waitFor(() => expect(document.getElementById('site-row')?.hidden).toBe(false));
-    const toggle = document.getElementById('toggle-site') as HTMLInputElement;
-    toggle.checked = true;
-    toggle.dispatchEvent(new Event('change'));
-    await vi.waitFor(async () => {
-      const saved = (await chrome.storage.local.get('settings')).settings;
-      expect(saved.cloudAllowedSites).toContain('example.test');
-    });
+    const pause = document.getElementById('pause-checks')!;
+    await vi.waitFor(() => expect(pause.onclick).toBeTruthy());
+    pause.click();
+    await vi.waitFor(() => expect(chromeMock.store.get('settings').pauseUntil).toBeGreaterThan(Date.now()));
+    expect(chromeMock.store.get('settings').disabledSites).toEqual(['private.test']);
+    expect(document.getElementById('toggle-cloud')).toBeNull();
   });
 
-  it('uses the same site consent for a remote custom compatible server', async () => {
-    await chrome.storage.local.set({
-      settings: {
-        ...DEFAULT_SETTINGS,
-        dataConsentVersion: 1,
-        provider: {
-          kind: 'openai-compat',
-          baseUrl: 'https://models.example.test/v1',
-          model: 'private-model',
-        },
-        cloudAllowedSites: [],
-      },
-    });
-    (chrome.runtime.sendMessage as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
-      enabled: true,
-      host: 'example.test',
-      siteDisabled: true,
-      issueCount: 0,
-      checkPhase: 'idle',
-    });
-
+  it('shows offline readiness and never offers or performs a connection test', async () => {
+    await chrome.storage.local.set({ settings: { ...DEFAULT_SETTINGS, dataConsentVersion: 1 } });
     await import('../entrypoints/popup/main');
-    await vi.waitFor(() => expect(document.getElementById('site-row')?.hidden).toBe(false));
-    const toggle = document.getElementById('toggle-site') as HTMLInputElement;
-    toggle.checked = true;
-    toggle.dispatchEvent(new Event('change'));
-    await vi.waitFor(async () => {
-      const saved = (await chrome.storage.local.get('settings')).settings;
-      expect(saved.cloudAllowedSites).toContain('example.test');
-    });
+    await vi.waitFor(() => expect(document.getElementById('provider-line')?.textContent).toBe('Offline dictionary and rules'));
+    expect(document.getElementById('test-btn')?.hidden).toBe(true);
+    expect(document.getElementById('status-hint')?.textContent).toContain('Offline ready');
+    document.getElementById('test-btn')?.click(); await Promise.resolve();
+    expect(chrome.runtime.sendMessage).not.toHaveBeenCalledWith({ t: 'testConnection' });
+    expect(document.getElementById('status-dot')?.dataset.state).toBe('ok');
   });
 
   it('shows a dotted active-tab hostname in canonical form', async () => {

@@ -27,7 +27,7 @@ function crc32(bytes: Uint8Array): number {
 
 export interface ZipEntry {
   name: string;
-  content: string;
+  content: string | Uint8Array;
 }
 
 export function createZip(entries: ZipEntry[]): Uint8Array {
@@ -38,7 +38,7 @@ export function createZip(entries: ZipEntry[]): Uint8Array {
 
   for (const entry of entries) {
     const nameBytes = encoder.encode(entry.name);
-    const data = encoder.encode(entry.content);
+    const data = typeof entry.content === 'string' ? encoder.encode(entry.content) : entry.content;
     const crc = crc32(data);
 
     const local = new Uint8Array(30 + nameBytes.length + data.length);

@@ -24,7 +24,7 @@ async function loadOptions(overrides: Partial<Settings> = {}) {
   chrome.runtime.sendMessage = vi.fn(async () => ({ ok: true })) as typeof chrome.runtime.sendMessage;
   await import('../entrypoints/options/main');
   await vi.waitFor(() => {
-    expect((document.getElementById('provider') as HTMLSelectElement).value).toBe('ollama');
+    expect(document.getElementById('settings-form')?.getAttribute('aria-busy')).toBe('false');
   });
   return chromeMock;
 }

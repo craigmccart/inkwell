@@ -1,12 +1,21 @@
 /* Inkwell brand tokens — single source of truth, see brand.md */
 
 @font-face {
-  font-family: 'Fraunces';
-  src: url('/fonts/fraunces-var.woff2') format('woff2-variations');
-  font-weight: 100 900;
+  font-family: 'Nunito';
+  src: url('/fonts/nunito-var.ttf') format('truetype');
+  font-weight: 200 1000;
   font-style: normal;
   font-display: swap;
 }
+
+@font-face {
+  font-family: 'Space Grotesk';
+  src: url('/fonts/space-grotesk-var.woff2') format('woff2');
+  font-weight: 300 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 @font-face {
   font-family: 'Atkinson Hyperlegible';
   src: url('/fonts/atkinson-400.woff2') format('woff2');
@@ -30,30 +39,65 @@
 }
 
 :root {
-  --ink-bg: hsl(40 50% 97%);
-  --ink-bg-raised: hsl(42 60% 99%);
-  --ink-bg-sunken: hsl(38 40% 93%);
-  --ink-fg: hsl(230 30% 18%);
-  /* Accent = warm coral (brand.md), a three-step ramp:
-     bright for decoration, base for fills (AA with white text), strong for
-     text/links on cream. Never teal/green — that's Grammarly's lane. */
-  --ink-accent: hsl(16 80% 42%);
-  --ink-accent-strong: hsl(16 85% 30%);
-  --ink-accent-soft: hsl(16 85% 58% / 0.14);
-  --ink-accent-bright: hsl(16 85% 58%);
-  --ink-amber: hsl(38 92% 52%);
-  --ink-amber-soft: hsl(38 92% 52% / 0.15);
-  --ink-border: hsl(35 30% 86%);
-  --ink-muted: hsl(35 25% 45%);
-  --ink-success: hsl(150 45% 34%);
-  --ink-danger: hsl(356 72% 52%);
-
-  --ink-radius-control: 0.75rem;
-  --ink-radius-card: 1rem;
-
-  --ink-font-display: 'Fraunces', Georgia, serif;
-  --ink-font-body: 'Atkinson Hyperlegible', 'Segoe UI', sans-serif;
+  color-scheme: light;
+  --ink-bg: #f3f6f8;
+  --ink-bg-raised: #ffffff;
+  --ink-bg-sunken: #e6edf0;
+  --ink-fg: #132936;
+  --ink-accent: #00685f;
+  --ink-accent-strong: #004e48;
+  --ink-accent-soft: #dff2ed;
+  --ink-accent-bright: #007b72;
+  --ink-button-bg: #00685f;
+  --ink-button-fg: #ffffff;
+  --ink-mint: #dff2ed;
+  --ink-peach: #fbeedb;
+  --ink-sky: #e5edf9;
+  --ink-amber: #ad6510;
+  --ink-amber-soft: #fff0d9;
+  --ink-border: #dbe3e8;
+  --ink-muted: #526574;
+  --ink-success: #00685f;
+  --ink-danger: #b52941;
+  --ink-radius-control: 0.5rem;
+  --ink-radius-card: 0.75rem;
+  --ink-font-display: 'Nunito', 'Segoe UI', sans-serif;
+  --ink-font-body: 'Segoe UI', system-ui, sans-serif;
+  --ink-font-reading: 'Atkinson Hyperlegible', 'Segoe UI', sans-serif;
   --ink-font-mono: 'IBM Plex Mono', Consolas, monospace;
+  --ink-shadow-card: 0 4px 18px rgb(37 38 43 / 5%);
+}
+.brand-symbol { display:block; width:36px; height:36px; flex-shrink:0; }
+.btn-primary { background:var(--ink-button-bg)!important;color:var(--ink-button-fg)!important;border-color:var(--ink-button-bg)!important; }
+.btn-primary:hover { background:var(--ink-accent-strong)!important; }
 
-  --ink-shadow-card: 0 2px 8px hsl(230 30% 18% / 0.08), 0 10px 28px hsl(230 30% 18% / 0.07);
+.manual-model { margin-top:10px;font-size:14px; }
+.manual-model summary { cursor:pointer;color:var(--ink-accent-strong);padding:6px 0; }
+.manual-model[open] summary { margin-bottom:8px; }
+#model-list, #settings-model-list { min-width:0;flex:1; }
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --ink-bg: #101c25;
+    --ink-bg-raised: #172834;
+    --ink-bg-sunken: #223846;
+    --ink-fg: #f2f7fa;
+    --ink-muted: #b6c9d2;
+    --ink-border: #3c525f;
+    --ink-accent: #83e1cd;
+    --ink-accent-strong: #bbf4e8;
+    --ink-accent-bright: #7de1ce;
+    --ink-accent-soft: #193e40;
+    --ink-button-bg: #83e1cd;
+    --ink-button-fg: #0a2627;
+    --ink-mint: #1d4546;
+    --ink-peach: #4a3927;
+    --ink-sky: #263c54;
+    --ink-amber: #ffcc81;
+    --ink-amber-soft: #49311b;
+    --ink-success: #97d5ac;
+    --ink-danger: #ffacb5;
+  }
+  .brand-symbol { filter: brightness(0) invert(1); }
 }

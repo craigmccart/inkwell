@@ -1,3 +1,4 @@
+import { registerDocumentWriter } from '../lib/storage/documents';
 import { CheckService, type CheckClient } from '../lib/checker/service';
 import {
   CHECK_PORT,
@@ -14,14 +15,11 @@ import {
   CURRENT_DATA_CONSENT_VERSION,
 } from '../lib/settings/schema';
 import {
-  hasProviderOriginPermission,
-  missingProviderPermissionHint,
-  providerUsesRemoteEndpoint,
   validateProviderEndpoint,
 } from '../lib/providers/validation';
 import {
   addPersonalDictionaryWord,
-  loadSecret,
+  retireLegacyProviders,
   loadSettings,
   restrictLocalStorageToTrustedContexts,
   watchSettings,
@@ -147,10 +145,14 @@ interface ProviderAccessContext {
   clientOrigin?: string;
   /** Site policy follows the top-level tab shown in the popup, not a child frame. */
   siteHost?: string | null;
+  allowOffline?: boolean;
 }
 
 async function loadAuthorisedProvider(context: ProviderAccessContext = {}) {
   const settings = await loadSettings();
+  if ((!settings.enabled || settings.pauseUntil > Date.now()) && context.enforceSiteBoundary) {
+    return { ok: false as const, result: { ok: false as const, code: 'cors_origin' as const, hint: 'Inkwell is disabled.' } };
+  }
   if (settings.dataConsentVersion < CURRENT_DATA_CONSENT_VERSION) {
     return {
       ok: false as const,
@@ -200,19 +202,6 @@ async function loadAuthorisedProvider(context: ProviderAccessContext = {}) {
           },
         };
       }
-      if (
-        providerUsesRemoteEndpoint(settings.provider.kind, settings.provider.baseUrl) &&
-        !siteHostListIncludes(settings.cloudAllowedSites, host)
-      ) {
-        return {
-          ok: false as const,
-          result: {
-            ok: false as const,
-            code: 'cors_origin' as const,
-            hint: `Cloud checking is off for ${host}. Enable this site from the Inkwell popup first.`,
-          },
-        };
-      }
     } else if (
       origin.protocol !== 'chrome-extension:' ||
       origin.hostname !== chrome.runtime.id
@@ -228,6 +217,12 @@ async function loadAuthorisedProvider(context: ProviderAccessContext = {}) {
     }
   }
 
+  if (context.allowOffline && settings.checkingMode === 'offline') return { ok: true as const, settings, offlineOnly: true };
+
+  if (!context.allowOffline && settings.checkingMode === 'offline') {
+    return { ok: false as const, result: { ok: false as const, code: 'bad_response' as const,
+      hint: 'Offline checking is ready. Enable optional AI-assisted mode in Settings before connecting to a provider.' } };
+  }
   let endpoint;
   try {
     endpoint = validateProviderEndpoint(settings.provider.kind, settings.provider.baseUrl);
@@ -242,21 +237,11 @@ async function loadAuthorisedProvider(context: ProviderAccessContext = {}) {
     };
   }
 
-  if (!(await hasProviderOriginPermission(endpoint))) {
-    return {
-      ok: false as const,
-      result: {
-        ok: false as const,
-        code: 'cors_origin' as const,
-        hint: missingProviderPermissionHint(endpoint),
-      },
-    };
-  }
-
   return { ok: true as const, settings, endpoint };
 }
 
 export default defineBackground(() => {
+  registerDocumentWriter();
   // chrome.storage.local is otherwise exposed to content-script contexts.
   // Begin the restriction before registering any data-plane work, then gate
   // checks on this promise so a freshly started worker has no timing window.
@@ -269,6 +254,7 @@ export default defineBackground(() => {
   });
 
   chrome.runtime.onInstalled?.addListener((details) => {
+    if (details.reason === 'update') void storageBoundaryReady.then(retireLegacyProviders);
     if (details.reason === 'install') void chrome.runtime.openOptionsPage();
   });
 
@@ -297,6 +283,7 @@ export default defineBackground(() => {
     const client: CheckClient = {
       id: `${port.sender?.tab?.id ?? 'extension'}:${port.sender?.frameId ?? 0}:${++clientSequence}`,
       origin: senderOrigin(port.sender),
+      workspace: port.sender?.url === `chrome-extension://${chrome.runtime.id}/dashboard.html`,
     };
     const siteHost = senderTopLevelHost(port.sender);
     if (port.sender?.tab?.id != null) {
@@ -304,7 +291,7 @@ export default defineBackground(() => {
     }
     const requestIds = new Set<string>();
     port.onMessage.addListener((msg: PortRequest) => {
-      if (msg.t === 'check') {
+      if (msg.t === 'check' || msg.t === 'assist') {
         requestIds.add(msg.requestId);
         void storageBoundaryReady.then(async () => {
           // A cancel or disconnect may have arrived while storage was locking.
@@ -313,6 +300,7 @@ export default defineBackground(() => {
             enforceSiteBoundary: true,
             clientOrigin: client.origin,
             siteHost,
+            allowOffline: msg.t === 'check',
           });
           // Permission checks are asynchronous, so cancellation must be checked again.
           if (!requestIds.has(msg.requestId)) return;
@@ -330,14 +318,22 @@ export default defineBackground(() => {
             }
             return;
           }
-          service.enqueue(client, msg.requestId, msg.chunkHash, msg.text, (resp) => {
-            requestIds.delete(msg.requestId);
+          service.enqueue(client, msg.requestId, msg.t === 'check' ? msg.chunkHash : '', msg.t === 'check' ? msg.text : msg.source + (msg.context ?? ''), (resp) => {
+            if (resp.t !== 'result' || !resp.provisional) requestIds.delete(msg.requestId);
             try {
               port.postMessage(resp);
             } catch {
               // port closed — tab navigated away
             }
-          });
+          }, { preview: msg.t === 'check' && access.settings.checkingMode === 'ai-assisted' ? access.settings : undefined,
+            offlineOnly: 'offlineOnly' in access && access.offlineOnly,
+            goals: msg.goals, assistance: msg.t === 'assist' ? msg : undefined,
+            authorise: async () => {
+              const fresh = await loadAuthorisedProvider({ enforceSiteBoundary: true, clientOrigin: client.origin,
+                siteHost, allowOffline: msg.t === 'check' });
+              if (!fresh.ok) throw new ProviderError(fresh.result.code, fresh.result.hint);
+              return { settings: fresh.settings, offlineOnly: 'offlineOnly' in fresh && fresh.offlineOnly };
+            } });
         }).catch(() => {
           requestIds.delete(msg.requestId);
           try {
@@ -376,6 +372,7 @@ export default defineBackground(() => {
   const storageEvents = (chrome.storage as Partial<typeof chrome.storage>).onChanged;
   if (storageEvents) {
     watchSettings((settings) => {
+      service.cancelAll();
       void chrome.tabs.query({}).then((tabs) => {
         const message: ContentBroadcast = { t: 'contentSettingsChanged', settings };
         for (const tab of tabs) {
@@ -393,12 +390,9 @@ export default defineBackground(() => {
       await storageBoundaryReady;
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       const settings = await loadSettings();
-      let host: string | null = null;
-      try {
-        host = tab?.url ? canonicaliseSiteHost(new URL(tab.url).hostname) || null : null;
-      } catch {
-        host = null;
-      }
+      // Use the same web-only rule as content checking. A browser settings
+      // page or our own extension ID is never a site the user can disable.
+      const host = senderTopLevelHost({tab});
       const summary = tab?.id != null
         ? await tabSummary(tab.id)
         : { issueCount: 0, checkPhase: 'idle' as const };
@@ -407,9 +401,7 @@ export default defineBackground(() => {
         host,
         siteDisabled:
           host !== null &&
-          (siteHostListIncludes(settings.disabledSites, host) ||
-            (providerUsesRemoteEndpoint(settings.provider.kind, settings.provider.baseUrl) &&
-              !siteHostListIncludes(settings.cloudAllowedSites, host))),
+          siteHostListIncludes(settings.disabledSites, host),
         ...summary,
       };
     },
@@ -434,8 +426,8 @@ export default defineBackground(() => {
       if (!access.ok) return access.result;
       const cfg = {
         ...access.settings.provider,
-        baseUrl: access.endpoint.baseUrl,
-        apiKey: await loadSecret(access.settings.provider.kind),
+        baseUrl: access.endpoint!.baseUrl,
+
       };
       return qualifyProofreadingProvider(
         getProvider(cfg.kind),
@@ -444,15 +436,27 @@ export default defineBackground(() => {
       );
     },
 
-    listModels: async () => {
+    listModels: async (req, sender) => {
       try {
         await storageBoundaryReady;
+        // Looking at the dropdown must not enable AI for open tabs. Only our
+        // own setup pages can explicitly request metadata for an unsaved URL.
+        if (req.setupUrl !== undefined) {
+          const setupPages = ['options.html', 'dashboard.html'].map(p => chrome.runtime.getURL(p));
+          if (sender.id !== chrome.runtime.id || sender.frameId !== 0 ||
+              !setupPages.includes(sender.url ?? '') || typeof req.setupUrl !== 'string') {
+            throw new ProviderError('bad_response', 'Open Settings to discover local models.');
+          }
+          const { baseUrl } = validateProviderEndpoint('ollama', req.setupUrl);
+          const models = await getProvider('ollama').listModels({ kind: 'ollama', baseUrl, model: '' });
+          return { ok: true as const, models };
+        }
         const access = await loadAuthorisedProvider();
         if (!access.ok) return access.result;
         const cfg = {
           ...access.settings.provider,
-          baseUrl: access.endpoint.baseUrl,
-          apiKey: await loadSecret(access.settings.provider.kind),
+          baseUrl: access.endpoint!.baseUrl,
+
         };
         const models = await getProvider(cfg.kind).listModels(cfg);
         return { ok: true as const, models };

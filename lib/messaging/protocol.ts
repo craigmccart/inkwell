@@ -1,8 +1,7 @@
-import type { Settings } from '../settings/schema';
+import type { Settings, WritingGoals } from '../settings/schema';
 
 // The single source of truth for every message that crosses a context boundary.
-// API keys must NEVER appear in any of these payloads — the background service
-// worker injects the secret at fetch time (see lib/settings/store.ts).
+// Only local provider settings are supported. No message carries credentials.
 
 export const CHECK_PORT = 'inkwell-check';
 
@@ -70,7 +69,7 @@ export type OneShotRequest =
   | { t: 'getContentSettings' }
   | { t: 'addPersonalDictionaryWord'; word: string }
   | { t: 'testConnection' }
-  | { t: 'listModels' }
+  | { t: 'listModels'; setupUrl?: string }
   | { t: 'reportFrameState'; state: FrameCheckState };
 
 export interface TabState {
@@ -103,17 +102,32 @@ export interface OneShotResponseMap {
 // Port messages (chrome.runtime.connect on CHECK_PORT) — check data plane
 // ---------------------------------------------------------------------------
 
+export type AssistanceAction = 'clarity' | 'shorten' | 'formal' | 'casual' | 'alternatives' | 'tone';
+export interface AssistanceRequest {
+  t: 'assist'; requestId: string; action: AssistanceAction; source: string;
+  context?: string; goals?: WritingGoals;
+}
+export interface AssistanceResponse {
+  t: 'assistance'; requestId: string; action: AssistanceAction; model: string;
+  text?: string; alternatives?: string[];
+  tone?: { label: string; explanation: string; estimate: true };
+}
 export type PortRequest =
-  | { t: 'check'; requestId: string; chunkHash: string; text: string }
+  | AssistanceRequest
+  | { t: 'check'; requestId: string; chunkHash: string; text: string; goals?: WritingGoals }
   | { t: 'cancel'; requestIds: string[] }
   | { t: 'ping' };
 
 export type PortResponse =
+  | AssistanceResponse
   | {
       t: 'result';
+      /** Offline preview while the contextual check is still pending. */
+      provisional?: true;
       requestId: string;
       chunkHash: string;
       issues: IssueDto[];
+      coverage?: 'offline' | 'ai-assisted';
       /** Issues the model reported that could not be located in the text. */
       dropped?: number;
       /** Why they were dropped — field-level detail, never the user's text. */

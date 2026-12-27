@@ -1,33 +1,9 @@
-# Inkwell Brand Identity
+# Inkwell design
 
-Direction: warm playful stationery — ink and paper, friendly not corporate
+Inkwell is the extension. My Inkwell is the document workspace. The smiling ink pot, tipped lid and ink drop come from [the original mark](public/brand-mark.svg). Use the single-colour version against dark navigation. Keep the logo legible at toolbar size.
 
-Fonts:
-- Display: Fraunces (via Google Fonts, bundled locally as woff2 — use its soft/wonky character)
-- Body: Atkinson Hyperlegible (accessible, designed for low-vision readers)
-- Mono: IBM Plex Mono (model names and URLs only)
+Use deep navy for navigation, cool neutral surfaces and teal for action. Keep colour meaningful. Red indicates spelling, blue grammar, amber punctuation and teal style. Pair colour with text, location and a visible edit. Show the proposed change and keep acceptance separate from selection.
 
-Palette (HSL):
-- Background: 40 50% 97% (warm cream)
-- Foreground: 230 30% 18% (ink navy)
-- Accent: warm coral, hue 16 — one accent only, as a ramp:
-  - bright 16 85% 58% (decoration: glows, washes, badge)
-  - base 16 80% 42% (button fills — AA with white text)
-  - strong 16 85% 30% (links and accent text on cream)
-- Border: 35 30% 86%
-- Muted: 35 25% 45%
+Use Space Grotesk for document titles, Nunito for the wordmark, system fonts for controls and Atkinson Hyperlegible for writing. Bundle fonts locally. The demo pairs a dark background with an editable sheet and a short italic headline. The extension follows system appearance. Check keyboard focus, narrow panels, zoom, long labels and paused or offline states in both themes.
 
-Never teal or green as accent (Grammarly's lane). Green appears only as the
-semantic success colour.
-
-Radius scale: 0.75rem controls, 1rem cards
-
-Signature detail: "Blotty", a small ink-blob mascot whose face reflects status —
-happy when connected, asleep when Inkwell is switched off, dizzy on a connection
-error. Appears in the popup, options empty states, and the extension icon.
-
-Scope note: the brand applies to the popup and options pages. The in-page overlay
-(underlines and the suggestion card) stays neutral and unobtrusive; underline
-colours are semantic (red/amber/blue), not brand colours.
-
-Reserved for this product. Not sonofg0tham. Not any other product Craig has built.
+The [shared theme](brand-theme.css) defines the extension palette. Run `node docs/store-assets/capture-store-assets.mjs` after building Chrome to refresh screenshots in an isolated profile.

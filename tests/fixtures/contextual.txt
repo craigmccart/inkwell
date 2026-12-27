@@ -1,0 +1,80 @@
+[Dont|Don't] forget the tickets for Saturday.
+I'm sorry we [couldnt|couldn't] make it to the match.
+I hope [youre|you're] both settling in well.
+[Its|It's] a good thing we left early.
+Do you know [wether|whether] we need to bring a coat?
+I sent the signed [agreemnt|agreement] last Thursday.
+My [freind|friend] is getting married in Cardiff this summer.
+I'll be working from home [tomorow|tomorrow] morning.
+Thanks for your quick [respose|response] to my enquiry.
+The new equipment is [definately|definitely] worth the money.
+We had [a|an] hour to get across town.
+That was [an|a] useful conversation.
+The project needs [a|an] independent review.
+Could you send me [the the|the] link when you get a minute?
+They [should of|should have] checked the address before leaving.
+We [was|were] about to put the kettle on.
+[Their|They're] going to be late for the meeting.
+I hope [your|you're] well and enjoying the sunshine.
+Are you still coming round for dinner[ ?|?]
+Good morning[,|, ]sorry for the delay.
+The children [has|have] already eaten their lunch.
+My sister [live|lives] near the station.
+The last two trains [has|have] been cancelled.
+Everyone on the team [know|knows] the plan.
+I have [forgot|forgotten] the reference number.
+Sam has [went|gone] to collect the parcels.
+We [seen|saw] a fox on the way home last night.
+There [is|are] three tickets left for the evening show.
+The updated policy [apply|applies] to every department.
+She [dont|doesn't] usually work on Mondays.
+He [don't|doesn't] like asking for help.
+The latest figures [shows|show] a small improvement.
+She works for [company|a company] in Bristol.
+We'll meet at [station|the station] by the ticket office.
+Please put the boxes over [their|there].
+Have you finished [you're|your] homework?
+The dog wagged [it's|its] tail when we got home.
+I left my keys in [there|their] car.
+The new version is much faster [then|than] the old one.
+There are [less|fewer] seats in the smaller room.
+The service will [loose|lose] access at midnight.
+We need to [seperate|separate] the two accounts.
+There [was|were] several failures during deployment.
+I [recieved|received] the invitation to review the pull request.
+Confirm that [your|you're] going to join the call.
+The [enviroment|environment] variable is set in the build script.
+The next change [affect|affects] the login page.
+Thanks for the update[,,|,] I'll take a look after lunch.
+Sorry, [i|I] missed your call earlier.
+The organisation will [recomend|recommend] a suitable provider.
+Cheers, mate. See you at the weekend!
+Neither of us has heard back yet.
+No worries if you can't make it.
+Thanks for your welcome pack and the helpful map.
+The bank could of course decline the request.
+What she does is entirely up to her.
+I had had enough by the end of the day.
+The first thing we need to check is the address.
+I thought that that was the last train.
+The news is better than we expected.
+When we were children, we used to play here.
+I suggest that he have another look.
+You can use either colour on the front page.
+The team travelled from Leeds to Birmingham.
+The theatre is a five-minute walk from the centre.
+My next appointment is at 14:30 on 8 January.
+We spent £4,500.50 on the refurbishment.
+I'll pop round after work if that's all right.
+It's not my cup of tea, to be honest.
+The new passkeys work on both devices.
+An NHS colleague joined us for the workshop.
+The API returns JSON when a request succeeds.
+The frontend and backend share a single codebase.
+I added a changelog to the repo before the rollout.
+We reviewed the proposed mitigations for each risk.
+You can reach me at test.recieve@example.org.
+The example URL is https://example.org/teh?colour=blue.
+The file is stored in ./recieve/output.txt.
+Use `user.recieve()` in the example.
+The code checks the constructor before loading the plugin.

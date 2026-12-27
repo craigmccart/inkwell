@@ -4,9 +4,9 @@ import type { OverlayHost } from './host';
 
 export const TYPE_COLORS: Record<IssueType, string> = {
   spelling: '#e5484d',
-  grammar: '#e5484d',
+  grammar: '#467ce4',
   punctuation: '#f5a623',
-  style: '#4c7dd0',
+  style: '#327d77',
 };
 
 export const TYPE_LABELS: Record<IssueType, string> = {
@@ -23,8 +23,6 @@ export interface SegmentSpec {
 }
 
 export interface UnderlineCallbacks {
-  onEnter(issueId: string, anchor: Rect): void;
-  onLeave(issueId: string): void;
   onPress(issueId: string, anchor: Rect): void;
 }
 
@@ -52,8 +50,6 @@ export class UnderlineLayer {
         seg.style.height = `${UNDERLINE_HEIGHT}px`;
         seg.style.background = TYPE_COLORS[spec.type];
         const anchor: Rect = { ...rect };
-        seg.addEventListener('pointerenter', () => this.callbacks.onEnter(spec.issueId, anchor));
-        seg.addEventListener('pointerleave', () => this.callbacks.onLeave(spec.issueId));
         // Prevent pointer focus from leaving the editable. Keyboard users get
         // the button's native Enter and Space activation through `click`.
         seg.addEventListener('pointerdown', (e) => {

@@ -88,7 +88,7 @@ const ISSUE_TYPES = ['spelling', 'grammar', 'punctuation', 'style'] as const;
 
 /**
  * Repairs the `type` field before validation. Without schema enforcement
- * (json_object providers — Gemini in production, LM Studio locally) models
+ * some models
  * routinely omit `type` or invent categories like "clarity". A correction
  * without a category is still a correction; rejecting it costs the user a
  * real fix, so infer or remap instead:

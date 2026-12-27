@@ -1,11 +1,27 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { applyFix } from '../lib/content/applyFix';
 import { buildTextIndex, rangeFromOffsets } from '../lib/content/textIndex';
 import type { DocIssue } from '../lib/content/types';
 
 describe('contenteditable atomic nodes', () => {
+  beforeEach(() => {
+    // happy-dom lacks the browser's editing command. Exercise the exact
+    // selection prepared by applyFix without a production DOM fallback.
+    Object.defineProperty(document, 'execCommand', {
+      configurable: true,
+      value: (command: string, _showUi: boolean, value: string) => {
+        const selection = document.getSelection();
+        if (command !== 'insertText' || !selection?.rangeCount) return false;
+        const range = selection.getRangeAt(0);
+        range.deleteContents();
+        range.insertNode(document.createTextNode(value));
+        return true;
+      },
+    });
+  });
   afterEach(() => {
+    Reflect.deleteProperty(document, 'execCommand');
     document.body.replaceChildren();
   });
 
@@ -214,6 +230,9 @@ describe('contenteditable atomic nodes', () => {
       tagName === 'svg'
         ? document.createElementNS('http://www.w3.org/2000/svg', 'svg')
         : document.createElement(tagName);
+    // The frame is only an atomic boundary. Give it inert local contents
+    // so the DOM test environment never attempts to navigate it.
+    if (tagName === 'iframe') atomic.setAttribute('srcdoc', '<p>Embedded text</p>');
     editor.append(document.createTextNode('Before'), atomic, document.createTextNode('after'));
     document.body.append(editor);
 

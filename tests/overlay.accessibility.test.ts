@@ -71,8 +71,6 @@ describe('in-page overlay accessibility', () => {
     const host = getOverlayHost();
     const onPress = vi.fn();
     const layer = new UnderlineLayer(host, {
-      onEnter: vi.fn(),
-      onLeave: vi.fn(),
       onPress,
     });
 

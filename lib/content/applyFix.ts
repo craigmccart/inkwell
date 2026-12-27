@@ -2,6 +2,7 @@
 // Strategy: real selection + execCommand('insertText') so the edit flows
 // through the page's own beforeinput/input pipeline (React, ProseMirror,
 // Slate, Quill all accept it) and native undo keeps working.
+import { resolveEditable } from './editablePolicy';
 import type { DocIssue, FieldTarget } from './types';
 import { buildTextIndex, rangeFromOffsets } from './textIndex';
 
@@ -39,87 +40,66 @@ function minimiseReplacement(issue: DocIssue): MinimalReplacement {
   };
 }
 
-function applyToTextControl(
-  el: HTMLTextAreaElement | HTMLInputElement,
-  issue: DocIssue,
-): boolean {
-  const value = el.value;
-  // Re-verify before touching anything — stale offsets must never corrupt text.
-  if (value.slice(issue.docStart, issue.docEnd) !== issue.original) return false;
-
-  el.focus({ preventScroll: true });
-  el.setSelectionRange(issue.docStart, issue.docEnd);
-  let ok = false;
-  try {
-    ok = document.execCommand('insertText', false, issue.replacement);
-  } catch {
-    ok = false;
-  }
-  const expected =
-    value.slice(0, issue.docStart) + issue.replacement + value.slice(issue.docEnd);
-  if (!ok || el.value !== expected) {
-    // Fallback: native prototype setter defeats React's value tracker so the
-    // dispatched event isn't deduplicated. Caveat: resets the undo stack.
-    const proto =
-      el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-    const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
-    if (!setter) return false;
-    setter.call(el, expected);
-    el.dispatchEvent(
-      new InputEvent('input', {
-        bubbles: true,
-        inputType: 'insertReplacementText',
-        data: issue.replacement,
-      }),
-    );
-    const caret = issue.docStart + issue.replacement.length;
-    try {
-      el.setSelectionRange(caret, caret);
-    } catch {
-      // input types that don't support selection — ignore
-    }
-  }
-  return true;
+export function readField(target: FieldTarget): string {
+  return target.kind === 'contenteditable' ? buildTextIndex(target.el).text : target.el.value;
 }
 
-function applyToContentEditable(el: HTMLElement, issue: DocIssue): boolean {
-  const index = buildTextIndex(el);
-  if (index.text.slice(issue.docStart, issue.docEnd) !== issue.original) return false;
-  const edit = minimiseReplacement(issue);
-  if (edit.start === edit.end && edit.text === '') return true;
-  const collapsedAffinity =
-    edit.start === edit.end && edit.start > issue.docStart && edit.start === issue.docEnd
-      ? 'backward'
-      : 'forward';
-  const range = rangeFromOffsets(index, edit.start, edit.end, true, collapsedAffinity);
-  if (!range) return false;
-
+/** Shared by inline fixes and explicit rewrites. A website may rerender,
+ * change the value, redirect focus, or refuse an edit. Respect that decision
+ * instead of writing to .value or deleting a DOM range behind its back. */
+export function applyNativeEdit(
+  target: FieldTarget, snapshot: string, start: number, end: number, replacement: string,
+  narrow?: MinimalReplacement,
+): boolean {
+  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end <= start ||
+      end > snapshot.length || replacement.length > 12000) return false;
+  const el = target.el;
   const doc = el.ownerDocument;
-  const selection = doc.getSelection();
-  if (!selection) return false;
+  const expected = snapshot.slice(0, start) + replacement + snapshot.slice(end);
+  const safe = (requireFocus: boolean): boolean => {
+    const editable = resolveEditable(el);
+    if (editable?.el !== el || editable.kind !== target.kind) return false;
+    if (target.kind !== 'contenteditable') {
+      if (target.el.maxLength >= 0 && expected.length > target.el.maxLength) return false;
+      if (target.kind === 'input' && /[\r\n]/.test(replacement)) return false;
+    }
+    const root = el.getRootNode();
+    const active = root instanceof ShadowRoot ? root.activeElement : doc.activeElement;
+    return (!requireFocus || active === el) && readField(target) === snapshot;
+  };
 
-  el.focus({ preventScroll: true });
-  selection.removeAllRanges();
-  selection.addRange(range);
-  let ok = false;
+  if (typeof doc.execCommand !== 'function' || !safe(false)) return false;
   try {
-    ok = doc.execCommand('insertText', false, edit.text);
+    el.focus({ preventScroll: true });
+    if (!safe(true)) return false;
+    let insert = replacement;
+    if (target.kind === 'contenteditable') {
+      const index = buildTextIndex(el);
+      const full = rangeFromOffsets(index, start, end);
+      if (!full) return false; // A quote cannot cross an embedded control or virtual newline.
+      const edit = narrow ?? {start, end, text: replacement};
+      const affinity = edit.start === edit.end && edit.start === end ? 'backward' : 'forward';
+      const range = narrow ? rangeFromOffsets(index, edit.start, edit.end, true, affinity) : full;
+      const selection = doc.getSelection();
+      if (!range || !selection) return false;
+      selection.removeAllRanges();
+      selection.addRange(range);
+      if (!selection.rangeCount || selection.getRangeAt(0) !== range) return false;
+      insert = edit.text;
+    } else {
+      target.el.setSelectionRange(start, end);
+      if (target.el.selectionStart !== start || target.el.selectionEnd !== end) return false;
+    }
+    return safe(true) && doc.execCommand('insertText', false, insert) && readField(target) === expected;
   } catch {
-    ok = false;
+    return false;
   }
-  if (!ok) {
-    // Plain-text fallback for pages that block execCommand. Exotic editors may
-    // resync their model afterwards; the input event gives them the chance.
-    range.deleteContents();
-    range.insertNode(doc.createTextNode(edit.text));
-    el.dispatchEvent(
-      new InputEvent('input', { bubbles: true, inputType: 'insertText', data: edit.text }),
-    );
-  }
-  return true;
 }
 
 export function applyFix(target: FieldTarget, issue: DocIssue): boolean {
-  if (target.kind === 'contenteditable') return applyToContentEditable(target.el, issue);
-  return applyToTextControl(target.el, issue);
+  if (resolveEditable(target.el)?.el !== target.el) return false;
+  const snapshot = readField(target);
+  if (snapshot.slice(issue.docStart, issue.docEnd) !== issue.original) return false;
+  return applyNativeEdit(target, snapshot, issue.docStart, issue.docEnd, issue.replacement,
+    target.kind === 'contenteditable' ? minimiseReplacement(issue) : undefined);
 }

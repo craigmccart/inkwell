@@ -19,7 +19,7 @@ const serviceMocks = vi.hoisted(() => ({
 
 const storeMocks = vi.hoisted(() => ({
   loadSettings: vi.fn(),
-  loadSecret: vi.fn(),
+  loadSecret: vi.fn(), retireLegacyProviders: vi.fn(),
   restrictLocalStorageToTrustedContexts: vi.fn(),
   watchSettings: vi.fn(),
 }));
@@ -126,10 +126,8 @@ describe('background provider security', () => {
     vi.resetModules();
     vi.clearAllMocks();
     storeMocks.loadSettings.mockResolvedValue({
-      ...DEFAULT_SETTINGS,
+      ...DEFAULT_SETTINGS, checkingMode: 'ai-assisted',
       dataConsentVersion: CURRENT_DATA_CONSENT_VERSION,
-      provider: { kind: 'openai', baseUrl: 'https://api.openai.com', model: 'gpt-test' },
-      cloudAllowedSites: ['writer.example'],
     });
     storeMocks.loadSecret.mockResolvedValue('top-secret');
     storeMocks.restrictLocalStorageToTrustedContexts.mockResolvedValue(undefined);
@@ -142,6 +140,8 @@ describe('background provider security', () => {
             { type: 'spelling', original: 'recieve', replacement: 'receive', explanation: 'Misspelling.' },
             { type: 'grammar', original: 'She walk', replacement: 'She walks', explanation: 'Agreement.' },
           ]
+        : prompt.includes('Please recieve')
+          ? [1, 2].map(occurrence => ({ type: 'spelling', original: 'recieve', replacement: 'receive', explanation: 'Misspelling.', occurrence }))
         : prompt.includes('This sentence has an obvious punctuation error! !')
           ? [{ type: 'punctuation', original: '! !', replacement: '!', explanation: 'Duplicate punctuation.' }]
           : prompt.includes('Due to the fact that it was raining, we stayed inside.')
@@ -151,21 +151,13 @@ describe('background provider security', () => {
     });
   });
 
-  it('blocks checks until the exact optional provider origin has been granted', async () => {
-    const runtime = await setupBackground(false);
-    const testPort = makePort();
-    runtime.connect(testPort.port);
-    testPort.emit({ t: 'check', requestId: 'request-1', chunkHash: 'hash-1', text: 'Test text.' });
-
-    await vi.waitFor(() => expect(testPort.postMessage).toHaveBeenCalledOnce());
-    expect(runtime.contains).toHaveBeenCalledWith({ origins: ['https://api.openai.com/*'] });
-    expect(serviceMocks.enqueue).not.toHaveBeenCalled();
-    expect(testPort.postMessage).toHaveBeenCalledWith(expect.objectContaining({
-      t: 'error',
-      requestId: 'request-1',
-      code: 'cors_origin',
-      hint: expect.stringMatching(/Settings|grant/i),
-    }));
+  it('never attempts a connection test or model listing in offline mode', async () => {
+    storeMocks.loadSettings.mockResolvedValue({ ...DEFAULT_SETTINGS, dataConsentVersion: CURRENT_DATA_CONSENT_VERSION });
+    const runtime = await setupBackground(true);
+    expect(await runtime.send({ t: 'testConnection' })).toMatchObject({ ok: false, hint: expect.stringContaining('Offline') });
+    expect(await runtime.send({ t: 'listModels' })).toMatchObject({ ok: false });
+    expect(providerMocks.testConnection).not.toHaveBeenCalled(); expect(providerMocks.listModels).not.toHaveBeenCalled();
+    expect(storeMocks.loadSecret).not.toHaveBeenCalled(); expect(runtime.contains).not.toHaveBeenCalled();
   });
 
   it('opens privacy setup on first install, but not extension updates', async () => {
@@ -179,7 +171,7 @@ describe('background provider security', () => {
 
   it('rejects field checks until the current privacy disclosure is accepted', async () => {
     storeMocks.loadSettings.mockResolvedValue({
-      ...DEFAULT_SETTINGS,
+      ...DEFAULT_SETTINGS, checkingMode: 'ai-assisted',
       provider: { kind: 'ollama', baseUrl: 'http://localhost:11434', model: 'test-model' },
     });
     const runtime = await setupBackground(true);
@@ -196,57 +188,9 @@ describe('background provider security', () => {
     expect(serviceMocks.enqueue).not.toHaveBeenCalled();
   });
 
-  it('rejects cloud checks on a web page until that hostname is enabled', async () => {
-    storeMocks.loadSettings.mockResolvedValue({
-      ...DEFAULT_SETTINGS,
-      dataConsentVersion: CURRENT_DATA_CONSENT_VERSION,
-      provider: { kind: 'openai', baseUrl: 'https://api.openai.com', model: 'gpt-test' },
-      cloudAllowedSites: [],
-    });
-    const runtime = await setupBackground(true);
-    const testPort = makePort('https://writer.example');
-    runtime.connect(testPort.port);
-    testPort.emit({ t: 'check', requestId: 'request-site', chunkHash: 'hash', text: 'Private text.' });
-
-    await vi.waitFor(() => expect(testPort.postMessage).toHaveBeenCalledOnce());
-    expect(testPort.postMessage).toHaveBeenCalledWith(expect.objectContaining({
-      t: 'error',
-      code: 'cors_origin',
-      hint: expect.stringMatching(/enable.*site|cloud checking/i),
-    }));
-    expect(runtime.contains).not.toHaveBeenCalled();
-    expect(serviceMocks.enqueue).not.toHaveBeenCalled();
-  });
-
-  it('also requires per-site consent for a remote custom compatible server', async () => {
-    storeMocks.loadSettings.mockResolvedValue({
-      ...DEFAULT_SETTINGS,
-      dataConsentVersion: CURRENT_DATA_CONSENT_VERSION,
-      provider: {
-        kind: 'openai-compat',
-        baseUrl: 'https://models.example.test/v1',
-        model: 'private-model',
-      },
-      cloudAllowedSites: [],
-    });
-    const runtime = await setupBackground(true);
-    const testPort = makePort('https://writer.example');
-    runtime.connect(testPort.port);
-    testPort.emit({ t: 'check', requestId: 'request-custom', chunkHash: 'hash', text: 'Private text.' });
-
-    await vi.waitFor(() => expect(testPort.postMessage).toHaveBeenCalledOnce());
-    expect(testPort.postMessage).toHaveBeenCalledWith(expect.objectContaining({
-      t: 'error',
-      code: 'cors_origin',
-      hint: expect.stringMatching(/enable.*site|cloud checking/i),
-    }));
-    expect(runtime.contains).not.toHaveBeenCalled();
-    expect(serviceMocks.enqueue).not.toHaveBeenCalled();
-  });
-
   it('honours the disabled-site list even when the cloud site was previously enabled', async () => {
     storeMocks.loadSettings.mockResolvedValue({
-      ...DEFAULT_SETTINGS,
+      ...DEFAULT_SETTINGS, checkingMode: 'ai-assisted',
       dataConsentVersion: CURRENT_DATA_CONSENT_VERSION,
       provider: { kind: 'openai', baseUrl: 'https://api.openai.com', model: 'gpt-test' },
       cloudAllowedSites: ['writer.example'],
@@ -268,7 +212,7 @@ describe('background provider security', () => {
 
   it('blocks a dotted top-level FQDN when the stored hostname is an equivalent spelling', async () => {
     storeMocks.loadSettings.mockResolvedValue({
-      ...DEFAULT_SETTINGS,
+      ...DEFAULT_SETTINGS, checkingMode: 'ai-assisted',
       dataConsentVersion: CURRENT_DATA_CONSENT_VERSION,
       provider: { kind: 'ollama', baseUrl: 'http://localhost:11434', model: 'test-model' },
       disabledSites: ['WRITER.EXAMPLE.'],
@@ -300,7 +244,7 @@ describe('background provider security', () => {
 
   it('returns a canonical popup hostname and applies an equivalent stored block entry', async () => {
     storeMocks.loadSettings.mockResolvedValue({
-      ...DEFAULT_SETTINGS,
+      ...DEFAULT_SETTINGS, checkingMode: 'ai-assisted',
       dataConsentVersion: CURRENT_DATA_CONSENT_VERSION,
       disabledSites: ['WRITER.EXAMPLE.'],
     });
@@ -317,7 +261,7 @@ describe('background provider security', () => {
     }));
   });
 
-  it('uses the top-level site consent for a cross-origin cloud editor frame', async () => {
+  it('checks an allowed cross-origin editor on the top-level site', async () => {
     const runtime = await setupBackground(true);
     const testPort = makePort(
       'https://editor-widget.example',
@@ -332,7 +276,7 @@ describe('background provider security', () => {
 
   it('disables every child frame when the top-level site is disabled', async () => {
     storeMocks.loadSettings.mockResolvedValue({
-      ...DEFAULT_SETTINGS,
+      ...DEFAULT_SETTINGS, checkingMode: 'ai-assisted',
       dataConsentVersion: CURRENT_DATA_CONSENT_VERSION,
       provider: { kind: 'ollama', baseUrl: 'http://localhost:11434', model: 'test-model' },
       disabledSites: ['writer.example'],
@@ -362,7 +306,7 @@ describe('background provider security', () => {
     testPort.emit({ t: 'check', requestId: 'request-dashboard', chunkHash: 'hash', text: 'Private text.' });
 
     await vi.waitFor(() => expect(serviceMocks.enqueue).toHaveBeenCalledOnce());
-    expect(runtime.contains).toHaveBeenCalledWith({ origins: ['https://api.openai.com/*'] });
+    expect(runtime.contains).not.toHaveBeenCalled();
     expect(testPort.postMessage).not.toHaveBeenCalled();
   });
 
@@ -370,11 +314,11 @@ describe('background provider security', () => {
     const runtime = await setupBackground(true);
 
     await expect(runtime.send({ t: 'testConnection' })).resolves.toEqual({ ok: true });
-    expect(runtime.contains).toHaveBeenCalledWith({ origins: ['https://api.openai.com/*'] });
+    expect(runtime.contains).not.toHaveBeenCalled();
     expect(providerMocks.testConnection).toHaveBeenCalledOnce();
-    expect(providerMocks.complete).toHaveBeenCalledTimes(4);
+    expect(providerMocks.complete).toHaveBeenCalledTimes(6);
     for (const [config, request] of providerMocks.complete.mock.calls) {
-      expect(config).toEqual(expect.objectContaining({ apiKey: 'top-secret' }));
+      expect(config).not.toHaveProperty('apiKey');
       expect(request).toEqual(expect.objectContaining({ jsonSchema: expect.any(Object) }));
     }
   });
@@ -390,11 +334,11 @@ describe('background provider security', () => {
     }));
   });
 
-  it('does not list models through an origin Chrome has not authorised', async () => {
-    const runtime = await setupBackground(false);
-
-    const result = await runtime.send({ t: 'listModels' });
-    expect(result).toEqual(expect.objectContaining({ ok: false, code: 'cors_origin' }));
+  it('never lists models for a remote configuration', async () => {
+    storeMocks.loadSettings.mockResolvedValue({...DEFAULT_SETTINGS, checkingMode:'ai-assisted', dataConsentVersion:1,
+      provider:{kind:'ollama',baseUrl:'https://example.com',model:'example'}});
+    const runtime = await setupBackground(true);
+    await expect(runtime.send({t:'listModels'})).resolves.toMatchObject({ok:false,code:'bad_response'});
     expect(providerMocks.listModels).not.toHaveBeenCalled();
     expect(storeMocks.loadSecret).not.toHaveBeenCalled();
   });

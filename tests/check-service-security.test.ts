@@ -24,9 +24,12 @@ import {
   DEFAULT_CHECK_SERVICE_LIMITS,
   type CheckClient,
 } from '../lib/checker/service';
+import { DEFAULT_SETTINGS } from '../lib/settings/schema';
 import type { PortResponse } from '../lib/messaging/protocol';
 
 const SETTINGS = {
+  checkingMode: 'ai-assisted',
+  writingGoals: { audience: 'general', purpose: 'inform', formality: 'neutral' },
   enabled: true,
   provider: { kind: 'ollama' as const, baseUrl: 'http://localhost:11434', model: 'test-model' },
   dialect: 'en-GB' as const,
@@ -79,6 +82,33 @@ describe('CheckService security boundaries', () => {
     mocks.loadSettings.mockResolvedValue(SETTINGS);
     mocks.loadSecret.mockResolvedValue(undefined);
     mocks.complete.mockResolvedValue({ text: '{"issues":[]}' });
+  });
+
+  it('shows offline edits before a slow model and keeps them if its JSON is invalid', async () => {
+    const work = deferred<{ text: string }>();
+    mocks.complete.mockImplementationOnce(() => work.promise);
+    const service = new CheckService(() => {});
+    const responses: PortResponse[] = [];
+    service.enqueue(CLIENT_A, 'early', 'one', 'I will recieve it.', r => responses.push(r),
+      { preview: DEFAULT_SETTINGS });
+    expect(responses).toMatchObject([{ t: 'result', coverage: 'offline', provisional: true,
+      issues: [{ original: 'recieve', replacement: 'receive' }] }]);
+    await waitForCalls(1);
+    work.resolve({ text: 'Invalid JSON' });
+    await vi.waitFor(() => expect(responses).toHaveLength(2));
+    expect(responses[1]).toMatchObject({ t: 'result', coverage: 'offline',
+      incomplete: { code: 'bad_response' }, issues: [{ replacement: 'receive' }] });
+  });
+
+  it('never contacts a model for a preview cancelled before authorisation completes', async () => {
+    const service = new CheckService(() => {});
+    const responses: PortResponse[] = [];
+    service.enqueue(CLIENT_A, 'cancel', 'two', 'We should of left.', r => responses.push(r),
+      { preview: DEFAULT_SETTINGS });
+    service.cancel(CLIENT_A.id, ['cancel']);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(responses).toMatchObject([{ provisional: true }]);
+    expect(mocks.complete).not.toHaveBeenCalled();
   });
 
   it('keeps identical request IDs independent across clients', async () => {

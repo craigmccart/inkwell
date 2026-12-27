@@ -33,7 +33,7 @@ async function check(
   settings: Settings,
   modelIssues: Array<Record<string, unknown>> = [],
 ): Promise<IssueDto[]> {
-  mocks.loadSettings.mockResolvedValue(settings);
+  mocks.loadSettings.mockResolvedValue({ ...settings, checkingMode: 'ai-assisted' });
   mocks.complete.mockResolvedValue({ text: JSON.stringify({ issues: modelIssues }) });
 
   const responses: PortResponse[] = [];
@@ -84,7 +84,7 @@ describe('deterministic local spelling', () => {
   });
 
   it('still returns deterministic spelling when the contextual model is unavailable', async () => {
-    mocks.loadSettings.mockResolvedValue(DEFAULT_SETTINGS);
+    mocks.loadSettings.mockResolvedValue({ ...DEFAULT_SETTINGS, checkingMode: 'ai-assisted' });
     mocks.complete.mockRejectedValue(new ProviderError('network', 'Local model unavailable.'));
     const responses: PortResponse[] = [];
     const service = new CheckService(() => undefined);
@@ -166,8 +166,45 @@ describe('deterministic local spelling', () => {
     expect(issues).toEqual([]);
   });
 
+  it.each([
+    ['Last June we visited Cardiff.', 'Cardiff', 'Cardigan'],
+    ['They should have checked first.', 'They should have checked', 'They check'],
+    ['The company has a new logo.', 'company', 'firm'],
+    ['I suggest that he have another look.', 'have', 'has'],
+    ['We use a simple plan.', 'We use', 'They use'],
+    ['I like pizza.', 'I', 'We'],
+    ['I will sign the form.', 'will', 'am willing to'],
+    ['I cannot approve it.', 'cannot', 'can'],
+    ['We want this feature.', 'want', 'do not want'],
+    ['Keep that as a secret.', 'Keep', 'Never keep'],
+    ['The team are playing well.', 'are', 'is'],
+    ['Our family have gone home.', 'family have', 'family has'],
+    ['The committee were divided.', 'The committee were divided.', 'The committee was divided.'],
+    ['We agreed to meet in person.', 'meet in person', 'meet'],
+    ['Their plans may change.', 'Their plans', 'Their plan'],
+  ])('rejects changes of meaning in %s', async (text, original, replacement) => {
+    const issues = await check(text, DEFAULT_SETTINGS, [
+      {type: 'grammar', original, replacement, explanation: 'Spurious correction.'},
+    ]);
+    expect(issues).toEqual([]);
+  });
+
+  it('allows a US agreement correction for a collective noun', async () => {
+    const issues = await check('The team are playing well.', settingsSchema.parse({dialect: 'en-US'}), [
+      {type: 'grammar', original: 'are', replacement: 'is', explanation: 'Use the singular here.'},
+    ]);
+    expect(issues).toMatchObject([{original: 'are', replacement: 'is'}]);
+  });
+
+  it('corrects the auxiliary before reconsidering the following verb', async () => {
+    const issues = await check('We didnt take it.', DEFAULT_SETTINGS, [
+      {type: 'grammar', original: 'take', replacement: 'took', explanation: 'Incorrect suggestion.'},
+    ]);
+    expect(issues).toMatchObject([{original: 'didnt', replacement: "didn't"}]);
+  });
+
   it('filters model style issues in standard mode while retaining other categories', async () => {
-    const issues = await check('We use a very simple plan.', DEFAULT_SETTINGS, [
+    const issues = await check('We often uses a very simple plan.', DEFAULT_SETTINGS, [
       {
         type: 'style',
         original: 'very simple',
@@ -176,14 +213,14 @@ describe('deterministic local spelling', () => {
       },
       {
         type: 'grammar',
-        original: 'We use',
-        replacement: 'They use',
+        original: 'uses',
+        replacement: 'use',
         explanation: 'Example grammar correction.',
       },
     ]);
 
     expect(issues).toEqual([
-      expect.objectContaining({ type: 'grammar', original: 'We use', replacement: 'They use' }),
+      expect.objectContaining({ type: 'grammar', original: 'uses', replacement: 'use' }),
     ]);
   });
 
@@ -212,12 +249,12 @@ describe('deterministic local spelling', () => {
   });
 
   it('keeps deterministic spelling on overlaps while retaining separate model issues', async () => {
-    const issues = await check('I recieve mail.', DEFAULT_SETTINGS, [
+    const issues = await check('We usually recieve mails.', DEFAULT_SETTINGS, [
       {
         type: 'grammar',
-        original: 'I',
-        replacement: 'We',
-        explanation: 'Prefer the collective voice.',
+        original: 'mails',
+        replacement: 'mail',
+        explanation: 'Use the uncountable noun here.',
       },
       {
         type: 'spelling',
@@ -229,8 +266,8 @@ describe('deterministic local spelling', () => {
 
     expect(issues).toHaveLength(2);
     expect(issues).toEqual([
-      expect.objectContaining({ type: 'grammar', original: 'I', replacement: 'We' }),
       expect.objectContaining({ type: 'spelling', original: 'recieve', replacement: 'receive' }),
+      expect.objectContaining({ type: 'grammar', original: 'mails', replacement: 'mail' }),
     ]);
   });
 });
