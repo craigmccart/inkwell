@@ -1,14 +1,16 @@
-# Inkwell 0.3.2 Store candidate
+# Inkwell 0.3.2 beta
 
-27 December 2026 · Prepared for Chrome Web Store review. The downloadable GitHub beta remains 0.3.1.
+27 December 2026 · [Download the Chrome or Edge beta](https://github.com/craigmccart/inkwell/releases/tag/v0.3.2) · [Installation guide](../README.md#install-the-extension)
 
-**Privacy choice.** Inkwell now waits for your agreement before identifying a website for site controls. Existing users need to review the new notice in Settings. You can download a backup of your previous documents before deciding. Store and unpacked versions can have different extension IDs. Back up before switching and keep the old installation until you have checked the restored documents.
+**Updating from an earlier beta?** [Back up your drafts](../README.md#updating-inkwell) first. Replace the extracted files in the same folder, choose **Reload** on the extensions page and refresh open tabs after saving your work. Removing the extension can erase your local documents.
+
+**Privacy choice.** Inkwell now waits for your agreement before identifying a website for site controls. Open Settings, review **Before you start** and save your choice. If you already have documents, you can download a backup before deciding. The permissions are unchanged.
 
 **Keyboard review.** In recent Chrome and Edge versions, Tab can move from the writing field to a marked suggestion even when there is no space for a review button. Press Space to open review. Escape closes it. If the marked word regains focus, Shift+Tab takes you back towards the writing field. The checker announces status separately from its review button.
 
 **Windows Narrator.** Press Alt+Shift+G from the writing field. This now works with input tools that send a letter without a physical key code. If Space does not open a marked word, try Narrator key + Space to switch off scan mode first.
 
-See the [candidate test record](VALIDATION.md#032-store-candidate) for the package and remaining limits.
+See the [test record and checksums](VALIDATION.md#032-beta) for both downloads and the remaining limits.
 
 ## Inkwell 0.3.1 beta
 

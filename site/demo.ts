@@ -100,7 +100,10 @@ editor.addEventListener('click', () => {
   if (index >= 0) { current = index; review(); }
 });
 editor.addEventListener('keydown', event => {
-  if (event.code !== 'KeyG' || !event.altKey || !event.shiftKey || event.ctrlKey ||
+  // Match the extension when Windows input supplies a letter without a physical key code.
+  const reviewKey = event.code === 'KeyG' ||
+    ((!event.code || event.code === 'Unidentified') && (event.key === 'g' || event.key === 'G'));
+  if (event.defaultPrevented || !reviewKey || !event.altKey || !event.shiftKey || event.ctrlKey ||
       event.metaKey || event.repeat || event.isComposing || !issues.length) return;
   event.preventDefault();
   const index = issues.findIndex(i => i.start <= editor.selectionStart && i.end >= editor.selectionStart);

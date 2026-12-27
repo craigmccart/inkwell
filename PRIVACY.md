@@ -1,6 +1,6 @@
 # Inkwell privacy notice
 
-27 December 2026 · GitHub beta 0.3.1 and Chrome Web Store candidate 0.3.2
+27 December 2026 · [GitHub beta 0.3.2](https://github.com/craigmccart/inkwell/releases/tag/v0.3.2)
 
 Inkwell checks English writing in web forms and in the My Inkwell editor. The default checks run in your browser. The extension has no account, analytics or advertising and sends no drafts to the developer.
 
