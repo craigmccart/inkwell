@@ -123,7 +123,12 @@ function isExcludedByAncestor(element: Element): boolean {
         const lexicalTextbox = ancestor.matches(
           '[data-lexical-editor="true"][role="textbox"][contenteditable="true"]',
         );
-        if (!lexicalTextbox) return true;
+        // Gmail turns off native spellchecking on its rich message body.
+        // Never generalise this exception to a recipient, search box or
+        // arbitrary site that happens to use the same editor attributes.
+        const gmailBody = ancestor.ownerDocument.location?.origin === 'https://mail.google.com'
+          && ancestor.matches('div[g_editable="true"][role="textbox"][aria-multiline="true"][contenteditable="true"]');
+        if (!lexicalTextbox && !gmailBody) return true;
         spellcheckResolved = true;
       }
       if (spellcheck === 'true' || spellcheck === '') spellcheckResolved = true;

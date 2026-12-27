@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="Try Inkwell, a private writing assistant with offline English proofreading and optional local AI.">
+  <meta name="description" content="Install the Inkwell beta in Chrome or Edge, try an offline spelling correction and connect an optional local Ollama model.">
   <title>Get started | Inkwell</title>
   <link rel="icon" href="assets/brand-mark.svg">
   <link rel="stylesheet" href="style.css">
@@ -17,15 +17,29 @@
 </header>
 <main id="main" class="article">
 <h1>Get started</h1>
-<h2 id="install">Install the beta</h2>
-<p>You can <a href="index.html#try">try the offline checker here</a> without installing anything. For the full editor and in-page suggestions, use desktop Chrome or Edge.</p>
-<ol><li>Look for the <strong>0.3.0 beta</strong> on <a href="https://github.com/craigmccart/inkwell/releases">GitHub Releases</a>. Choose the ZIP named for your browser. If you prefer to <a href="https://github.com/craigmccart/inkwell#install-the-extension">build from source</a>, use the build folder in the next step. Older releases have different features and privacy settings.</li>
-<li>Extract it to a folder you will keep. Open <code>chrome://extensions</code> or <code>edge://extensions</code> and enable Developer mode. Choose <strong>Load unpacked</strong> and select the folder containing manifest.json.</li>
-<li>Read the privacy notice, keep offline checking selected, tick the box and choose <strong>Save settings</strong>. Refresh existing tabs. Try typing “I will recieve it.” in a normal writing field.</li></ol>
-<p>Updating an unpacked copy? Export your documents first. In 0.3.0 you can also use <strong>My Inkwell → Settings → Download backup</strong> for backups up to 50 MiB. Replace the files in the same folder and click Reload. Removing the extension can erase local data.</p>
+<h2 id="install">Install the 0.3.0 beta</h2>
+<p>Use desktop Chrome or Edge 131 or newer for suggestions while you type and the full editor. The live demo works without installing anything.</p>
+<div class="actions">
+  <a class="button" href="https://github.com/craigmccart/inkwell/releases">Get the beta on GitHub</a>
+  <a href="index.html#try">Try the live demo</a>
+</div>
+<p>Already using Inkwell? <a href="#update">Back up your drafts before updating.</a></p>
+<p>On GitHub Releases, look for the <strong>v0.3.0</strong> pre-release and expand <strong>Assets</strong>. Choose the ZIP for your browser. The <strong>Source code</strong> downloads need a <a href="https://github.com/craigmccart/inkwell#build-from-source">separate build</a>.</p>
+<ul>
+  <li><strong>Chrome</strong> uses <code>inkwell-0.3.0-chrome-beta.zip</code>. Open <code>chrome://extensions</code> in the address bar.</li>
+  <li><strong>Edge</strong> uses <code>inkwell-0.3.0-edge-beta.zip</code>. Open <code>edge://extensions</code> in the address bar.</li>
+</ul>
+<ol>
+  <li>Extract the ZIP to a folder you’ll keep, such as <code>Documents/Inkwell</code>.</li>
+  <li>On the extensions page, switch on <strong>Developer mode</strong> and choose <strong>Load unpacked</strong>. If the file is <code>Documents/Inkwell/manifest.json</code>, select the <code>Documents/Inkwell</code> folder.</li>
+  <li>In Inkwell Settings, read <strong>Before you start</strong>. Tick the consent box if you agree, keep <strong>Offline dictionary and rules</strong> selected and choose <strong>Save settings</strong>. Refresh any tabs that were already open.</li>
+</ol>
 <h2>Check your writing</h2>
-<p>Pause briefly after typing. Click a marked word or press <strong>Alt+Shift+G</strong> to review the suggestion at the cursor or the first one in view. Apply it, dismiss it or save the spelling to your dictionary. Escape closes the card. Ctrl+Z undoes a change.</p>
+<p>In a regular text box on a website, type “I will recieve it.” Pause and click the underlined <strong>recieve</strong> or press <strong>Alt+Shift+G</strong>. Choose <strong>Apply</strong> to change it to <strong>receive</strong>. Try <strong>Ctrl+Z</strong> to undo.</p>
+<p>You can also dismiss a suggestion, save a spelling to your dictionary or press <strong>Escape</strong> to close the card.</p>
 <p>Use the toolbar popup to pause checking for 15 minutes or switch it off for one website. If you use another writing assistant, try pausing one of them to avoid duplicate underlines.</p>
+<h2 id="update">Update Inkwell</h2>
+<p>Export your documents first. In 0.3.0 you can also use <strong>My Inkwell → Settings → Backup and recovery → Download backup</strong> for backups up to 50 MiB. Check that your files open, then replace the extension files in the same folder and choose <strong>Reload</strong> on the extensions page. Removing the extension can erase local data.</p>
 <h2 id="ai">Connect local AI</h2>
 <p>Install <a href="https://ollama.com">Ollama</a> and download the tested model with <code>ollama pull qwen2.5:7b-instruct</code>. Allow about 4.7 GB for the download.</p>
 <p>In Settings choose AI-assisted checking. Expand the Windows instructions, read them and choose <strong>Copy commands</strong>. Paste them into a new PowerShell window and press Enter. Leave that window open while writing.</p>

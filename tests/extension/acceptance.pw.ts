@@ -200,7 +200,10 @@ test('HTTP fields, keyboard review and real Lexical history work without a model
       body: '<!DOCTYPE html><style>textarea,#composer{display:block;width:520px;height:130px;font:18px/1.5 Arial;padding:12px;margin:4px 0}body{padding:60px}button{height:36px;width:100%}section{width:550px}p{margin:0}</style>' +
         '<section><textarea aria-label="Draft" id="draft"></textarea><button id="save">Save draft</button>' +
         '<div id="composer" contenteditable="true" spellcheck="false" role="textbox"></div>' +
-        '<output id="saved"></output></section><script>' + lexical.outputFiles[0]!.text + '</script>',
+        '<output id="saved"></output></section>' +
+        '<div id="settling" contenteditable="true" spellcheck="false" role="textbox" data-lexical-editor="true">' +
+        '<p><span data-lexical-text="true">We should of packed the picnic basket</span></p></div>' +
+        '<script>' + lexical.outputFiles[0]!.text + '</script>',
     }));
     const session = await context.newCDPSession(page);
     await page.goto('http://inkwell.test/');
@@ -274,9 +277,40 @@ test('HTTP fields, keyboard review and real Lexical history work without a model
     await page.keyboard.press('Enter');
     await expect(page.locator('#saved')).toHaveText('My notes I will receive it.');
     await expect(field.locator('strong')).toHaveText('My notes');
+    // Undo after the post-Apply check, when there is no pending typing timer.
+    await page.waitForTimeout(650);
+    expect(await accessibleNames(session)).not.toContain('Review suggestions');
     await field.press('ControlOrMeta+z');
     await expect(page.locator('#saved')).toHaveText('My notes I will recieve it.');
     await expect(field.locator('strong')).toHaveText('My notes');
+    await openReview(page, session);
+    await page.keyboard.press('Escape');
+
+    // Simulate an editor committing its model after the browser's trusted input.
+    const settling = page.locator('#settling');
+    await settling.focus();
+    await settling.evaluate(el => el.dispatchEvent(new InputEvent('input', { bubbles: true })));
+    await settling.press('ControlOrMeta+z');
+    await page.waitForTimeout(650);
+    expect(await accessibleNames(session)).not.toContain('Review suggestions');
+    await settling.evaluate(el => el.addEventListener('input', () => {
+      setTimeout(() => {
+        const text = document.createTextNode('I will recieve it. ' + el.textContent);
+        el.querySelector('span')!.replaceChildren(text);
+        window.getSelection()!.collapse(text, text.data.indexOf(' of ') + 2);
+      }, 30);
+    }, { once: true }));
+    await settling.press('ControlOrMeta+End');
+    await page.keyboard.type('.');
+    await expect(settling).toHaveText('I will recieve it. We should of packed the picnic basket.');
+    await expect.poll(() => accessibleNames(session)).toContain('Review suggestions');
+    await page.keyboard.press('Alt+Shift+g');
+    await expect.poll(() => accessibleNames(session)).toContain('Apply change from of to have');
+    await page.keyboard.press('Enter');
+    await expect(settling).toHaveText('I will recieve it. We should have packed the picnic basket.');
+    await page.locator('#save').focus();
+    await page.waitForTimeout(650);
+    expect(await accessibleNames(session)).not.toContain('Review suggestions');
     expect(errors).toEqual([]);
   } finally {
     await context.close();
