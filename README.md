@@ -4,41 +4,53 @@ Inkwell checks English spelling and grammar in Chrome and Edge. Pause after typi
 
 **The 0.3.0 beta works offline by default.** No account or API key is needed. Optional contextual checks and rewriting run on your computer through Ollama.
 
-[Install the extension](#install-the-extension) · [Try the demo](#try-the-demo) · [Beta notes](docs/RELEASE_NOTES.md) · [Privacy](PRIVACY.md) · [Test results and limitations](docs/VALIDATION.md)
+**[Try the live demo](https://craigmccart.github.io/inkwell/#try)** · **[Get the beta on GitHub Releases](https://github.com/craigmccart/inkwell/releases)** · [Installation guide](#install-the-extension)
+
+[Beta notes](docs/RELEASE_NOTES.md) · [Privacy](PRIVACY.md) · [Test results and limitations](docs/VALIDATION.md)
 
 ![Inkwell showing a selected spelling correction and a grammar suggestion](docs/store-assets/screenshot-writing-workspace-1280x800.png)
 
 ## Install the extension
 
-Use desktop Chrome or Edge. Inkwell loads as an unpacked extension in Developer mode. If you already have Inkwell, [back up your drafts before updating](#updating-inkwell).
+Use desktop Chrome or Edge 131 or newer. This beta uses Developer mode. Already using Inkwell? [Back up your drafts before updating](#updating-inkwell).
 
-**If you have a beta ZIP**, extract `inkwell-0.3.0-chrome-beta.zip` or `inkwell-0.3.0-edge-beta.zip` into a folder you intend to keep. You can [verify its SHA-256 checksum](docs/VALIDATION.md#beta-zip-sha-256-checksums). The source archive GitHub generates needs a build first.
+On [GitHub Releases](https://github.com/craigmccart/inkwell/releases), look for the **v0.3.0** pre-release and expand **Assets**. Choose the ZIP for your browser. The **Source code** downloads need a [separate build](#build-from-source).
 
-**To build from source**, use Node.js 22.13 or newer and npm 10 or newer. Download the [0.3.0 source snapshot](https://github.com/craigmccart/inkwell/archive/11bd61ccb9b626e0c5a9bfe3926685667dfeef3a.zip) or use this checkout. Run the following commands from the extracted project folder.
+| Browser | Download | Open in the address bar |
+| --- | --- | --- |
+| Chrome | `inkwell-0.3.0-chrome-beta.zip` | `chrome://extensions` |
+| Edge | `inkwell-0.3.0-edge-beta.zip` | `edge://extensions` |
+
+1. Extract the ZIP to a folder you’ll keep, such as `Documents/Inkwell`. [SHA-256 checksums](docs/VALIDATION.md#beta-zip-sha-256-checksums) are available to verify the download.
+2. Open the extensions page for your browser. Switch on **Developer mode** and choose **Load unpacked**. Select the folder containing `manifest.json`. For example, if the file is `Documents/Inkwell/manifest.json`, select `Documents/Inkwell`.
+3. In Inkwell Settings, read **Before you start**, tick the consent box if you agree, leave **Offline dictionary and rules** selected and choose **Save settings**. Refresh any tabs that were already open.
+4. In a regular text box on a website, type “I will recieve it.” Pause, then click **recieve** or press **Alt+Shift+G**. Choose **Apply** to change it to **receive**. Try **Ctrl+Z** to undo.
+
+Use the toolbar popup to pause checking for 15 minutes or disable it on one site. If two assistants underline the same text, pause one of them for that site.
+
+## Build from source
+
+Use Node.js 22.13 or newer and npm 10 or newer. Download the [current source](https://github.com/craigmccart/inkwell/archive/refs/heads/main.zip) and extract it, or use this checkout. From the folder containing `package.json`, run the following commands.
 
 ```sh
 npm ci
 npm run build
 ```
 
-Chrome uses `.output/chrome-mv3`. For Edge, run `npm run build:edge` in place of `npm run build` and use `.output/edge-mv3`.
-
-1. Open `chrome://extensions` or `edge://extensions`. Switch on **Developer mode** and choose **Load unpacked**. Select the extracted extension or build folder containing `manifest.json`.
-2. Read the privacy notice, leave checking offline, tick the box and choose **Save settings**. Refresh any tabs that were already open.
-3. Type “We should of left earlier.” in a text area. Pause, then click the marked word or press **Alt+Shift+G**. Choose **Apply** and try **Ctrl+Z**. Press **Escape** to close a card without changing the text.
-
-Use the toolbar popup to pause checking for 15 minutes or disable it on one site. If two assistants underline the same text, pause one of them for that site. The built-in demo runs its own checker.
+Chrome uses `.output/chrome-mv3`. For Edge, run `npm run build:edge` in place of `npm run build` and use `.output/edge-mv3`. Follow [steps 2 to 4 above](#install-the-extension) with that folder.
 
 ## Try the demo
 
-To try the checker without installing the extension, use the same Node.js and npm versions. From the project folder run the following commands.
+[Try the live demo](https://craigmccart.github.io/inkwell/#try) without installing anything. Accept the first correction, dismiss the next and try **Undo**. The demo uses the extension’s UK dictionary and rules. It makes no model requests and saves no drafts.
+
+To run the demo locally, use the Node.js and npm versions above. From the project folder run the following commands.
 
 ```sh
 npm ci
 npm run build:site
 ```
 
-Open `.output/site/index.html` directly. Try accepting the first correction, dismissing the next and undoing a change. Replace the example with your own words. The demo uses the extension’s UK dictionary and rules. It makes no model requests and saves no drafts.
+Open `.output/site/index.html` directly.
 
 ## My Inkwell
 
@@ -64,7 +76,9 @@ In AI mode, automatic checks can pass text to Ollama after a pause. Select a pas
 
 ## Scope
 
-Desktop Chrome and Edge from version 131 are the build target. Automated tests exercise nested email composers and a real Lexical editor with formatting and undo. Signed-in Gmail, Facebook and human screen-reader checks remain open. Review every suggested change, especially names, technical terms and dialect choices.
+Desktop Chrome and Edge from version 131 are the build target. In [signed-in Chrome tests](docs/VALIDATION.md#signed-in-checks), Apply, undo and Dismiss worked in Gmail and Facebook. After undo a suggestion may take another edit to return. Facebook can lose the review card or miss visible words in a scrolling post. For a longer draft, try My Inkwell. A human screen-reader check is still outstanding.
+
+Review every suggested change, especially names, technical terms and dialect choices.
 
 ## Contributing
 

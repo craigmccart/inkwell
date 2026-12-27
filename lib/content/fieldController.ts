@@ -93,6 +93,11 @@ export class FieldController {
 
   private handleTextChange(): void {
     if (this.composing) return;
+    this.refreshReview(this.getText());
+    this.scheduleCheck();
+  }
+
+  private refreshReview(text: string): void {
     this.card.hide();
     this.status.clear();
     this.hasCompletedCheck = false;
@@ -100,9 +105,8 @@ export class FieldController {
     this.incompleteHint = null;
     for (const text of this.incomplete) this.issuesByText.delete(text);
     this.incomplete.clear();
-    this.rechunk();
+    this.rechunk(text);
     this.scheduleRender();
-    this.scheduleCheck();
     this.env.reportStatus?.({ phase: 'checking', count: 0 });
   }
 
@@ -146,9 +150,22 @@ export class FieldController {
     }
   };
 
+  private isLexicalTextbox(): boolean {
+    return this.target.kind === 'contenteditable' &&
+      this.target.el.matches('[data-lexical-editor="true"][role="textbox"]');
+  }
+
   private onFieldKeyDown = (event: KeyboardEvent): void => {
-    if (!event.isTrusted || event.defaultPrevented || event.repeat || event.isComposing || this.composing ||
-        event.code !== 'KeyG' || !event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey) return;
+    if (!event.isTrusted || event.repeat || event.isComposing || this.composing) return;
+    // Lexical handles history itself and may prevent the native input event.
+    // Leave its shortcut alone. A keypress never authorises the initial read.
+    if (this.userEdited && (event.ctrlKey || event.metaKey) && !event.altKey &&
+        (event.code === 'KeyZ' || event.code === 'KeyY') && this.isLexicalTextbox()) {
+      this.scheduleCheck();
+      return;
+    }
+    if (event.defaultPrevented || event.code !== 'KeyG' || !event.altKey || !event.shiftKey ||
+        event.ctrlKey || event.metaKey) return;
     const caret = this.caretOffset();
     const atCaret = this.currentIssues.find(issue => issue.docStart <= caret && caret <= issue.docEnd);
     const spec = this.visibleSpecs.find(item => item.issueId === atCaret?.id) ?? this.visibleSpecs[0];
@@ -262,9 +279,8 @@ export class FieldController {
     return this.target.el.value;
   }
 
-  private rechunk(): void {
+  private rechunk(text = this.getText()): void {
     const settings = this.env.getSettings();
-    const text = this.getText();
     this.dismissed.update(text);
     this.lastTextLength = text.length;
     this.chunks = chunkText(text, settings.dialect);
@@ -298,6 +314,14 @@ export class FieldController {
 
   private requestChecks(): void {
     if (!this.active || this.composing || !this.userEdited || resolveEditable(this.target.el)?.el !== this.target.el) return;
+    // Lexical can replace the DOM after a trusted edit. Refresh the index for
+    // caret mapping, and check the settled text instead of stale input offsets.
+    if (this.isLexicalTextbox()) {
+      if (!this.target.el.matches(':focus')) return;
+      const previous = this.textIndexCache?.text;
+      const settled = this.getText();
+      if (settled !== previous) this.refreshReview(settled);
+    }
     let eligible = this.chunks;
     if (this.lastTextLength > LARGE_DOC_CHARS) {
       const caret = this.caretOffset();

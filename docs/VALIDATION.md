@@ -1,6 +1,6 @@
 # Inkwell 0.3.0 beta validation
 
-Windows, 27 December 2026. These measurements cover the [extension at 11bd61c](https://github.com/craigmccart/inkwell/commit/11bd61ccb9b626e0c5a9bfe3926685667dfeef3a). See the [test guide](../TEST_INFRA.md) for commands, the [release notes](RELEASE_NOTES.md) for installation and the [checklist](RELEASE_CHECKLIST.md) for the remaining manual checks.
+Windows, 27 December 2026. The installed tests and browser timings below cover the two 0.3.0 beta ZIPs identified by their checksums. We ran the separate model benchmark on [11bd61c](https://github.com/craigmccart/inkwell/commit/11bd61ccb9b626e0c5a9bfe3926685667dfeef3a). The subsequent Gmail and Lexical changes affect the content script and leave that checker unchanged. See the [test guide](../TEST_INFRA.md), [installation notes](RELEASE_NOTES.md) and [release checklist](RELEASE_CHECKLIST.md).
 
 ## What ran
 
@@ -9,10 +9,10 @@ Windows, 27 December 2026. These measurements cover the [extension at 11bd61c](h
 | TypeScript, notices and dependency audit | Clean install with Node.js 22.20.0 and npm 10.9.3. Type checking passed. Bundled notices include Inkwell’s MIT licence, 54 runtime packages, the embedded core-js licence and five font families. npm audit reported zero known vulnerabilities. |
 | Default Vitest suite | 588 passed. The 11 tests requiring a real model were skipped in this run. The backup tests simulate files at the 50 MiB limit and one byte over. |
 | Separate model and benchmark run | 15 passed, including those 11 live tests and four checks repeated from the default suite. |
-| Google Chrome 159.0.8154.113 | 43 passed on the extracted Chrome ZIP. |
-| Microsoft Edge 159.0.4402.78 | 43 passed on the extracted Edge ZIP. |
-| Playwright Chromium 149.0.7827.55 | 43 passed on the extracted Chrome ZIP. |
-| Offline demo | All three browsers passed editing, correction, dismissal, undo, long samples and keyboard checks with no remote requests. The build verified 86 internal file references. |
+| Google Chrome 159.0.8154.113 | 44 passed on the extracted Chrome ZIP. |
+| Microsoft Edge 159.0.4402.78 | 44 passed on the extracted Edge ZIP. |
+| Playwright Chromium 149.0.7827.55 | 44 passed on the extracted Chrome ZIP. |
+| Offline demo | All three browsers passed editing, correction, dismissal, undo, long samples and keyboard checks with no remote requests. The build verified 87 internal file references. |
 | Packaging | Each ZIP, its extracted folder and the corresponding build contained the same 42 files. All file hashes matched, including after browser tests. |
 
 The browser tests used fresh profiles and synthetic writing. They covered consent, sensitive fields, frames, shadow roots, an email-style composer with nested markup and a real Lexical editor with its own undo history. They exercised stale edits, recovery after a failed save, concurrent tabs, import and export, formatting, narrow layouts, keyboard focus, light and dark themes and 200% zoom. Automated checks included axe on all six site pages in a light desktop view and a dark 390-pixel view.
@@ -23,7 +23,7 @@ The installed model test discovered Qwen, verified the connection, corrected “
 
 Both manifests request storage, extra local storage and active-tab access. The content scripts run on HTTP and HTTPS pages and related frames. Additional host permissions are limited to HTTP on localhost and 127.0.0.1. The [privacy notice](../PRIVACY.md) covers what can enter a check and what stays in browser storage.
 
-Gitleaks found no secrets in either extracted package or the built website. At 16:33 UTC on 27 December 2026 the beta dependencies matched none of the 15 open Dependabot alerts on the default branch. A build-only override for linkedom uses htmlparser2 12.0.0 so the build uses domutils 4.1.2 throughout. Revisit the override when linkedom updates its dependency.
+Gitleaks found no secrets in either extracted package or the built website. After PR #10 merged, the default branch had zero open Dependabot or code scanning alerts. A build-only override for linkedom uses htmlparser2 12.0.0 so the build uses domutils 4.1.2 throughout. Revisit the override when linkedom updates its dependency.
 
 The repository’s CodeQL workflow was re-enabled. GitHub scanned Actions and JavaScript/TypeScript for [PR #10](https://github.com/craigmccart/inkwell/pull/10/checks). It reported one high-severity alert, [#9](https://github.com/craigmccart/inkwell/security/code-scanning/9), which was reviewed and dismissed as a false positive. The [configuration](../.github/codeql/codeql-config.yml) still excludes only the same three test harnesses. Both analyses and the result check passed after triage.
 
@@ -35,17 +35,17 @@ The warning, `js/xss-through-dom`, traces the selected file to the [Word importe
 
 | Browser | First offline field suggestion | First spelling suggestion in My Inkwell with AI enabled | Full offline check, 10,000 words | Full offline check, 400,000 characters |
 | --- | ---: | ---: | ---: | ---: |
-| Chrome | 627 ms | 812 ms | 832 ms | 1,398 ms |
-| Edge | 570 ms | 623 ms | 835 ms | 833 ms |
-| Chromium | 626 ms | 607 ms | 861 ms | 903 ms |
+| Chrome | 571 ms | 590 ms | 1,370 ms | 1,377 ms |
+| Edge | 580 ms | 632 ms | 852 ms | 841 ms |
+| Chromium | 579 ms | 574 ms | 891 ms | 837 ms |
 
 Each cell is one observation on this machine, including the typing pause. The first two columns use different samples, a short web field and a paragraph in the editor. The editor can show a local spelling correction before contextual checking finishes. The two long-document tests recorded zero provider requests.
 
 ## Beta ZIP SHA-256 checksums
 
 ```text
-0aee276ad17ce01bbc2c9581f663624c5c5b40d817595af09dc82199bc2f302e  inkwell-0.3.0-chrome-beta.zip
-32220f5ed1e01763a046ff529c3f9bd58874cfd0ea1edaad8c31f8bb3c5aaf0e  inkwell-0.3.0-edge-beta.zip
+d951ccb7a4cc3031bba5e3775b7e7878da5fa8f28523ecba365ae0072147ac3c  inkwell-0.3.0-chrome-beta.zip
+1bc896ff8d38e5ef42802fc6ebd6d5796c156f9abd787bbfa690e42286bfb2b9  inkwell-0.3.0-edge-beta.zip
 ```
 
 These hashes identify the exact ZIPs tested above. Repacking can change timestamps and hashes.
@@ -80,6 +80,11 @@ The first assisted proofreading input started with a fresh private Ollama proces
 
 Ollama 0.40.26 ran Qwen 2.5 7B Instruct on loopback with cloud features disabled. In the earlier qualification run Gemma 4 12B timed out and its longer-context variant missed the second occurrence of a repeated error. Only Qwen completed the full benchmark. The recommendation is specific to this setup.
 
-## Remaining checks
+## Signed-in checks
 
-The tests used disposable browser profiles. No live Gmail draft or Facebook post was created, sent or published. The test editors cannot verify the sites’ actual event handling, autosave or draft cleanup. A human screen-reader pass is also outstanding. See the [manual checks](RELEASE_CHECKLIST.md#manual-checks).
+On 27 December 2026 we used desktop Chrome 159 on Windows with offline checking and invented text in new, empty composers. The unpacked files matched the Chrome ZIP. Another writing assistant was active, so we checked Inkwell’s own review card and status. No email was sent and no post was published.
+
+- **Gmail.** The message body disabled native spellchecking, which had prevented Inkwell from attaching. The exception now requires the Gmail origin and the rich message body attributes. A [local fixture](../tests/extension/gmail-body.pw.ts) checks lookalike origins, recipients and excluded fields. In the live editor, clicking a marked word and pressing Alt+Shift+G both opened review. Apply corrected “recieve” to “receive”. Ctrl+Z restored the original spelling. Bold text and paragraph breaks survived. Dismiss left the text unchanged and the caret in the editor. After undo the suggestion did not always return. The recipient and subject stayed empty. The test drafts were discarded and a search found no matching drafts.
+- **Facebook.** Inkwell detected two issues across paragraphs. Clicking the marked word on the final line of a 13-line post and applying “teh” to “the” changed just that word. Ctrl+Z restored the original text. Dismiss worked in a fresh post. The keyboard card could disappear, scrolling a longer post could lose the highlight and the review did not consistently refresh after undo or repeated edits. We cleared the samples, checked that Post was disabled and closed the empty composers.
+
+These observations cover a single browser setup. We checked the extension for reported errors but did not isolate traffic from the signed-in sites and other extensions. A human screen-reader pass and further checks of scrolling and keyboard focus remain open. See the [manual checks](RELEASE_CHECKLIST.md#manual-checks).
