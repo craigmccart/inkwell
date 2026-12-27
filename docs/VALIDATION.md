@@ -6,12 +6,14 @@ Windows, 27 December 2026. The candidate uses the same permissions as 0.3.1 and 
 
 ### Package tests
 
-The Chrome upload archive contained 43 files. Each extracted file matched the build. The SHA-256 for this specific ZIP is `0934fe4b2d520310b10441b421a93ab4b869538165b2c50e82ece9a83e7a2c17`. Rebuilding can change ZIP metadata.
+The Chrome upload archive contained 43 files. Each extracted file matched the build. The SHA-256 for this specific ZIP is `b8820625815e46b20671a08d97478b061b1a3b70559d863d671d4b4fa273e24c`. Rebuilding can change ZIP metadata.
 
 - TypeScript passed and 602 unit tests passed. Eleven optional local-model tests were skipped. The dependency audit reported no known vulnerabilities and the generated third-party notices matched the checked-in file. Gitleaks found no secrets in either packaged build or the site.
 - In fresh profiles, Chrome 159 and Playwright Chromium each passed 48 installed-extension tests on the extracted Chrome upload. Edge 159 passed 48 on the corresponding Edge package. Each skipped the optional live Ollama test. Tests included a local service reporting cloud features enabled, offline fallback, site controls, a Gmail-style message and a scrolling Lexical editor. These are controlled examples. We did not repeat the signed-in tests on this build.
 - The upgrade test started with previous consent and a saved document. Checking stayed off, a backup was available and the document survived renewed consent. A page open during setup could start checking after opt-in.
 - The static site build verified 91 internal references. Chrome, Edge and Chromium passed the offline demo tests, including keyboard use and light and dark accessibility checks. The Store screenshots came from Chrome running the extracted package with invented writing.
+
+The first Edge run had 47 passes and a race between two navigations to Settings. We changed the install test to use the tab opened by the extension. Two retries in other browsers timed out waiting for editor controls while Narrator was active in another profile. With the speech session closed, the revised install test passed separately in Edge, Chrome and Chromium on the same extracted packages.
 
 ### Keyboard and speech
 
@@ -19,9 +21,11 @@ In the [installed keyboard check](../tests/extension/review-tab.pw.ts), the page
 
 The screen reader status now has a persistent live region separate from the changing button. Keyboard and axe checks cover setup, settings, toolbar, library, document review and offline fallback. Automated checks cannot establish how an announcement sounds. See the [manual test script](RELEASE_CHECKLIST.md#screen-reader-checks).
 
-With Windows Narrator running in a disposable Edge 159 profile, Tab reached the spelling mark for “recieve”. Space opened the dialog and focused Apply. We heard the spelling dialog announced. The focused button included “Spelt r, e, c, e, i, v, e.” Escape returned to the mark and Shift+Tab reached the field. Other windows interrupted speech before we could confirm all seven letters by ear. Windows input was unavailable for a further speech check.
+In an earlier candidate on Edge 159 with Windows Narrator, Tab reached the spelling mark for “recieve”. Space opened the dialog and focused Apply. Escape returned to the mark and Shift+Tab reached the field. Windows input simulation delivered the letter G with both modifiers but no physical key code in Chrome. The revised shortcut accepts the letter when the code is missing, while retaining the original physical shortcut.
 
-Alt+Shift+G opened review in browser automation. Simulated Windows input did not open it with Narrator on or off, so this does not establish a screen reader conflict. Retest with a physical keyboard, listen for the full correction and get feedback from regular screen reader users. NVDA was not tested.
+On the final extracted Chrome ZIP in a fresh Chrome 159 profile, Alt+Shift+G from the writing field opened review with Narrator both on and off. With Windows Narrator running, we heard “Spelling suggestion dialog”, the Apply action and all seven letters of “receive” in order. Space applied the correction. Ctrl+Z restored “recieve” and Narrator announced one suggestion. Dismiss left the text unchanged and Tab reached the next page control.
+
+With Narrator scan mode on, waiting on the spelling mark before pressing Space sometimes left it unopened. After Narrator announced “Scan off”, Space opened review on the same mark. Use Alt+Shift+G from the field or turn off scan mode for this interaction. The check used simulated Windows input, the existing speech settings and invented text. Physical keyboard testing, NVDA and feedback from regular screen reader users are still outstanding.
 
 ## 0.3.1 beta
 

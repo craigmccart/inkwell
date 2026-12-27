@@ -49,6 +49,21 @@ test('Tab reaches a marked word before a site control, even when the badge has n
     await expect.poll(focused).toBe('Spelling suggestion. Activate to review.');
     await page.keyboard.press('Shift+Tab');
     await expect(field).toBeFocused();
+    // Windows assistive input can report the letter without a physical key code.
+    // The site above reserves physical KeyG. Do not steal other keys or modifiers.
+    const sendKey = async (key: string, code: string, modifiers: number) => {
+      await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code, modifiers });
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, modifiers });
+    };
+    const altShift = 1 | 8;
+    await sendKey('G', 'KeyH', altShift);
+    await sendKey('G', '', altShift | 2);
+    await sendKey('H', '', altShift);
+    await expect(field).toBeFocused();
+    await sendKey('G', '', altShift);
+    await expect.poll(focused).toBe('Apply change from recieve to receive. Spelt r, e, c, e, i, v, e.');
+    await page.keyboard.press('Escape');
+    await expect(field).toBeFocused();
     await page.keyboard.press('Tab');
     await page.keyboard.press('Tab');
     await expect(next).toBeFocused();

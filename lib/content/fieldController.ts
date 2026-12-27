@@ -210,7 +210,11 @@ export class FieldController {
       this.scheduleCheck();
       return;
     }
-    if (event.defaultPrevented || event.code !== 'KeyG' || !event.altKey || !event.shiftKey ||
+    // Some Windows input tools send the letter and modifiers without a
+    // physical key code. Keep the existing physical shortcut on other layouts.
+    const reviewKey = event.code === 'KeyG' ||
+      ((!event.code || event.code === 'Unidentified') && (event.key === 'g' || event.key === 'G'));
+    if (event.defaultPrevented || !reviewKey || !event.altKey || !event.shiftKey ||
         event.ctrlKey || event.metaKey) return;
     const caret = this.caretOffset();
     const atCaret = this.currentIssues.find(issue => issue.docStart <= caret && caret <= issue.docEnd);

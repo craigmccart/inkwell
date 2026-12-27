@@ -8,7 +8,8 @@
 - [x] Verify Tab, Space, Escape and reverse navigation in a field with no room for a badge and another control immediately after it.
 - [x] Test the extracted upload package in Chrome and the matching Edge build in Edge. Check the offline site, dependency audit, licences and secret scan.
 - [x] Prepare the [listing and reviewer instructions](chrome-web-store-listing.md) and current screenshots using invented examples.
-- [ ] Listen for all seven letters of “receive” in uninterrupted speech and check the physical keyboard shortcut. Record any differences with other screen readers.
+- [x] Listen for all seven letters of “receive” and the result count in Chrome with Narrator. Check Alt+Shift+G with and without the physical key code.
+- [ ] Get feedback from regular screen reader users on their own keyboards. Record differences with other screen readers.
 - [ ] Verify the deployed homepage, privacy and support links and review the Limited Use statement against the upload.
 - [ ] Confirm the publisher account, contact address, trader status and two-step verification. Check any applicable fee with the publisher.
 - [ ] Upload only the Chrome extension ZIP. Compare permissions, descriptions and data-use answers against the package. The publisher reviews and makes the certifications before submitting.
@@ -20,7 +21,7 @@ For additional accessibility feedback, use the [screen reader checks](#screen-re
 Use a disposable profile and sample text. Record browser, operating system, screen reader, speech settings and input method. Avoid recording personal content.
 
 1. Read the setup notice. Confirm the checkbox has a label, try saving without consent, then choose offline checking. Verify that the message about the result is audible.
-2. In a text area followed by another control, type “I will recieve it.” Pause. Check for one result. Try Alt+Shift+G. If the shortcut is unavailable, Tab to the spelling suggestion and press Space. Check whether the correction and all seven letters of “receive” are clear.
+2. In a text area followed by another control, type “I will recieve it.” Pause. Check for one result. Try Alt+Shift+G. If the shortcut is unavailable, Tab to the spelling suggestion and press Space. If Narrator intercepts Space, try turning off scan mode with Narrator key + Space. Check whether the correction and all seven letters of “receive” are clear.
 3. Press Escape and check where focus goes. Return to the field, then test Apply, undo and Dismiss. Confirm a person can still tab out to the next page control.
 4. Repeat in My Inkwell. Check a new draft, the review area and the correction button. Note missing or repeated speech, interruptions and any unexpected focus changes.
 5. Invite regular screen reader users to report what they actually hear via the support page. Use invented examples and leave private drafts out of reports.

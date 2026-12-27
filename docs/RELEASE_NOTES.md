@@ -6,6 +6,8 @@
 
 **Keyboard review.** In recent Chrome and Edge versions, Tab can move from the writing field to a marked suggestion even when there is no space for a review button. Press Space to open review. Escape closes it. If the marked word regains focus, Shift+Tab takes you back towards the writing field. The checker announces status separately from its review button.
 
+**Windows Narrator.** Press Alt+Shift+G from the writing field. This now works with input tools that send a letter without a physical key code. If Space does not open a marked word, try Narrator key + Space to switch off scan mode first.
+
 See the [candidate test record](VALIDATION.md#032-store-candidate) for the package and remaining limits.
 
 ## Inkwell 0.3.1 beta
