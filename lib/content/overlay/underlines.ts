@@ -24,11 +24,15 @@ export interface SegmentSpec {
 
 export interface UnderlineCallbacks {
   onPress(issueId: string, anchor: Rect): void;
+  returnToField?(): void;
 }
 
 const UNDERLINE_HEIGHT = 2.5;
+type Segment = { button: HTMLButtonElement; anchor: Rect };
 
 export class UnderlineLayer {
+  private segments = new Map<string, Segment>();
+
   constructor(
     private host: OverlayHost,
     private callbacks: UnderlineCallbacks,
@@ -36,36 +40,57 @@ export class UnderlineLayer {
 
   render(specs: SegmentSpec[]): void {
     const container = this.host.segLayer;
-    container.replaceChildren();
+    // Scroll and resize change coordinates, not the identity of a suggestion.
+    // Replacing a focused button would end the field's review via focusout.
+    const next = new Map<string, Segment>();
     for (const spec of specs) {
-      for (const rect of spec.rects) {
+      for (const [index, rect] of spec.rects.entries()) {
         if (rect.width < 2) continue;
-        const seg = document.createElement('button');
-        seg.type = 'button';
-        seg.className = 'ink-seg';
-        seg.setAttribute('aria-label', `${TYPE_LABELS[spec.type]} suggestion. Activate to review.`);
+        const key = `${spec.issueId}:${index}`;
+        const segment = this.segments.get(key) ?? this.createSegment(spec, rect);
+        next.set(key, segment);
+        Object.assign(segment.anchor, rect);
+        const seg = segment.button;
         seg.style.left = `${rect.left}px`;
         seg.style.top = `${rect.top + rect.height - UNDERLINE_HEIGHT}px`;
         seg.style.width = `${rect.width}px`;
         seg.style.height = `${UNDERLINE_HEIGHT}px`;
         seg.style.background = TYPE_COLORS[spec.type];
-        const anchor: Rect = { ...rect };
-        // Prevent pointer focus from leaving the editable. Keyboard users get
-        // the button's native Enter and Space activation through `click`.
-        seg.addEventListener('pointerdown', (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-        });
-        seg.addEventListener('click', (e) => {
-          e.stopPropagation();
-          this.callbacks.onPress(spec.issueId, anchor);
-        });
-        container.appendChild(seg);
       }
     }
+    for (const [key, { button }] of this.segments) {
+      if (next.has(key)) continue;
+      if (button === this.host.root.activeElement) this.callbacks.returnToField?.();
+      button.remove();
+    }
+    let cursor = container.firstElementChild;
+    for (const { button } of next.values()) {
+      if (button !== cursor && button !== this.host.root.activeElement) container.insertBefore(button, cursor);
+      cursor = button.nextElementSibling;
+    }
+    this.segments = next;
+  }
+
+  private createSegment({ issueId, type }: SegmentSpec, rect: Rect): Segment {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'ink-seg';
+    button.setAttribute('aria-label', `${TYPE_LABELS[type]} suggestion. Activate to review.`);
+    const anchor = { ...rect };
+    // Preserve the editable's selection on pointer activation. Keyboard users
+    // get the button's native Enter and Space activation through click.
+    button.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    button.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.callbacks.onPress(issueId, anchor);
+    });
+    return { button, anchor };
   }
 
   clear(): void {
-    this.host.segLayer.replaceChildren();
+    this.render([]);
   }
 }

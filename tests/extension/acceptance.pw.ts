@@ -126,7 +126,7 @@ async function accessibleNames(session: CDPSession) {
 async function openReview(page: Page, session: CDPSession) {
   await expect.poll(() => accessibleNames(session)).toContain('Review suggestions');
   await page.keyboard.press('Alt+Shift+g');
-  await expect.poll(() => accessibleNames(session)).toContain('Apply change from recieve to receive');
+  await expect.poll(() => accessibleNames(session)).toContain('Apply change from recieve to receive. Spelt r, e, c, e, i, v, e.');
 }
 
 test('a cloud-enabled local service receives no writing and offline review stays useful', async ({}, info) => {
@@ -237,10 +237,10 @@ test('HTTP fields, keyboard review and real Lexical history work without a model
     });
     await page.mouse.move(word.x, word.y);
     await page.waitForTimeout(550);
-    expect(await accessibleNames(session)).not.toContain('Apply change from recieve to receive');
+    expect(await accessibleNames(session)).not.toContain('Apply change from recieve to receive. Spelt r, e, c, e, i, v, e.');
     await expect(draft).toBeFocused();
     await page.mouse.click(word.x, word.y);
-    await expect.poll(() => accessibleNames(session)).toContain('Apply change from recieve to receive');
+    await expect.poll(() => accessibleNames(session)).toContain('Apply change from recieve to receive. Spelt r, e, c, e, i, v, e.');
     await page.keyboard.press('Escape');
     await expect(draft).toBeFocused();
     await openReview(page, session);
@@ -265,7 +265,7 @@ test('HTTP fields, keyboard review and real Lexical history work without a model
     await page.keyboard.type(' Please check teh details.');
     await expect.poll(() => accessibleNames(session)).toContain('Review suggestions');
     await page.keyboard.press('Alt+Shift+g');
-    await expect.poll(() => accessibleNames(session)).toContain('Apply change from teh to the');
+    await expect.poll(() => accessibleNames(session)).toContain('Apply change from teh to the. Spelt t, h, e.');
     await page.keyboard.press('Escape');
 
     const field = page.locator('#composer');

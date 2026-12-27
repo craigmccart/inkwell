@@ -109,6 +109,13 @@ function hasSensitiveHint(element: Element): boolean {
   return false;
 }
 
+/** These rich writing surfaces can manage their own spelling and input events. */
+export function isManagedTextbox(element: Element): boolean {
+  return element.matches('[data-lexical-editor="true"][role="textbox"][contenteditable="true"]') ||
+    (element.ownerDocument.location?.origin === 'https://mail.google.com' &&
+      element.matches('div[g_editable="true"][role="textbox"][aria-multiline="true"][contenteditable="true"]'));
+}
+
 function isExcludedByAncestor(element: Element): boolean {
   let spellcheckResolved = false;
   for (const ancestor of composedAncestors(element)) {
@@ -117,18 +124,7 @@ function isExcludedByAncestor(element: Element): boolean {
     if (!spellcheckResolved) {
       const spellcheck = ancestor.getAttribute('spellcheck')?.toLowerCase();
       if (spellcheck === 'false') {
-        // Lexical prose editors (including Facebook) disable the browser's
-        // native spellchecker. Their editable textbox still supports Inkwell.
-        // Keep this exception on the host itself, never on arbitrary fields.
-        const lexicalTextbox = ancestor.matches(
-          '[data-lexical-editor="true"][role="textbox"][contenteditable="true"]',
-        );
-        // Gmail turns off native spellchecking on its rich message body.
-        // Never generalise this exception to a recipient, search box or
-        // arbitrary site that happens to use the same editor attributes.
-        const gmailBody = ancestor.ownerDocument.location?.origin === 'https://mail.google.com'
-          && ancestor.matches('div[g_editable="true"][role="textbox"][aria-multiline="true"][contenteditable="true"]');
-        if (!lexicalTextbox && !gmailBody) return true;
+        if (!isManagedTextbox(ancestor)) return true;
         spellcheckResolved = true;
       }
       if (spellcheck === 'true' || spellcheck === '') spellcheckResolved = true;

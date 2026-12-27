@@ -16,6 +16,7 @@ test('fresh offline workspace checks, formats, saves, reloads and undoes without
   const page=await workspace();const editor=page.getByRole('textbox',{name:'Document editor',exact:true});
   await editor.fill('I will recieve the parcel tomorrow.');
   await expect(page.locator('.suggestion-card')).toContainText('receive');
+  await expect(page.locator('.btn-accept-suggestion')).toHaveAccessibleName('Accept change from recieve to receive. Spelt r, e, c, e, i, v, e.');
   await page.locator('.btn-accept-suggestion').click();await expect(editor).toHaveText('I will receive the parcel tomorrow.');
   await page.locator('#btn-undo').click();await expect(editor).toHaveText('I will recieve the parcel tomorrow.');
   await editor.press('ControlOrMeta+a');await page.locator('#btn-bold').click();await page.locator('#btn-underline').click();

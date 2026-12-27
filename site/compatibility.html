@@ -19,7 +19,8 @@
 <h1>Where it works</h1>
 <h2>Browser extension</h2>
 <p>Inkwell targets desktop Chrome and Edge from version 131. It checks ordinary text inputs, text areas and editable web content on HTTP and HTTPS sites. In web fields longer than 20,000 characters it checks around the cursor. Some custom editors reject changes. Review the original if an edit fails.</p>
-<p>In signed-in Chrome tests, Gmail kept bold text and paragraph breaks through a correction and undo. In Facebook we could apply, undo and dismiss a correction. Its keyboard review and underlines in scrolling posts were less reliable. On both sites you may need to edit again for a suggestion to return after undo.</p>
+<p>In signed-in Chrome tests of 0.3.0, Gmail kept bold text and paragraph breaks through a correction and undo. On Facebook we could apply, undo and dismiss a correction, but keyboard review and underlines in scrolling posts were inconsistent. On both sites a suggestion sometimes needed another edit to return after undo.</p>
+<p>Version 0.3.1 improves how Inkwell follows typing, undo and keyboard focus in web editors. See the <a href="https://github.com/craigmccart/inkwell/blob/main/docs/VALIDATION.md#031-beta">0.3.1 test results and limits</a> for details.</p>
 <p>Try My Inkwell for longer posts. Outlook and LinkedIn remain unverified. Google Docs, Notion, native desktop applications and mobile browsers are outside this beta.</p>
 <h2>English checks</h2>
 <p>Choose UK, US, Canadian, Australian or Indian English. Indian English uses the British spelling dictionary as a baseline. The demo uses UK English. Offline rules cover specific patterns. Contextual corrections require an installed local model and can still be wrong.</p>
@@ -27,7 +28,7 @@
 <p>My Inkwell supports documents up to 400,000 characters. Long AI checks run in batches. Offline checks and model coverage are shown separately. Export a backup before moving profiles.</p>
 </main>
 <footer>
-  <span>Inkwell · 0.3.0 beta</span>
+  <span>Inkwell · 0.3.1 beta</span>
   <nav aria-label="Footer"><a href="compatibility.html">Compatibility</a><a href="support.html">Help</a><a href="https://github.com/craigmccart/inkwell">GitHub</a><a href="assets/THIRD_PARTY_NOTICES.txt">Licences</a></nav>
 </footer>
 </body>

@@ -28,15 +28,15 @@
 <h2>Keep imported text separate from the page</h2>
 <p>CodeQL flagged the Word reader for treating text as HTML. The reader parses XML in a separate document and copies only text and supported formatting into the editor. A browser test imports text containing link and bold tags, reopens the draft and verifies the tags are still ordinary text. Only explicit Word hyperlinks with an allowed address become clickable.</p>
 <h2>Test the advice as well as the code</h2><p>The first local AI run changed correct phrases such as “could of course” and tried to edit parts of email addresses. Testing both faulty and correct passages exposed those failures. The checker now protects those spans and keeps the offline result available during inference.</p>
-<h2>Results and limits</h2>
-<p>Across 500 short examples, the offline checker caught 182 of 192 planted mistakes. Adding Qwen 2.5 7B Instruct brought that to 189. Neither mode offered extra edits in this run. One model response included output the checker rejected. We used these examples to improve the rules, so the scores do not predict accuracy on new writing.</p>
+<h2>What we measured for 0.3.0</h2>
+<p>In the <a href="https://github.com/craigmccart/inkwell/blob/v0.3.0/docs/VALIDATION.md#what-the-checker-caught">original benchmark</a> of 500 short examples, the offline checker caught 182 of 192 planted mistakes. Adding Qwen 2.5 7B Instruct brought that to 189. Neither mode offered extra edits in this run. One model response included output the checker rejected. We used these examples to improve the rules, so the scores do not predict accuracy on new writing.</p>
 <p>The first AI pass over our correspondence examples suggested changing valid British usage such as “the jury have”. We added a check for collective nouns and kept those examples in the suite. Missing articles still cause trouble.</p>
-<p>In Chrome with AI enabled, the editor showed its first spelling suggestion 590 ms after typing stopped. The first request to a cold Qwen model took 39.4 seconds while three browser test suites were running. Showing offline results first lets the writer carry on while the model works.</p>
+<p>In one Chrome test of the 0.3.0 beta with AI enabled, My Inkwell showed its first spelling suggestion 590 ms after typing stopped. In the separate benchmark, the first request to a cold Qwen model took 39.4 seconds while three browser test suites were running. Showing offline results first lets the writer carry on while the model works.</p>
 <p>A browser test deliberately connected to a local service that reported cloud features enabled. It received only status checks. Offline corrections stayed available and the review showed what was missing.</p>
-<p>Automated tests use disposable browser profiles, a nested email composer and a real Lexical editor. We also tried invented text in new, unsent Gmail and Facebook drafts. See the <a href="https://github.com/craigmccart/inkwell/blob/main/docs/VALIDATION.md">test results and limitations</a>.</p>
+<p>Automated tests use disposable browser profiles, a nested email composer and a real Lexical editor. For 0.3.0 we also tried invented text in new, unsent Gmail and Facebook drafts. See the <a href="https://github.com/craigmccart/inkwell/blob/main/docs/VALIDATION.md#031-beta">0.3.1 checks and limitations</a> for the latest changes.</p>
 </main>
 <footer>
-  <span>Inkwell · 0.3.0 beta</span>
+  <span>Inkwell · 0.3.1 beta</span>
   <nav aria-label="Footer"><a href="compatibility.html">Compatibility</a><a href="support.html">Help</a><a href="https://github.com/craigmccart/inkwell">GitHub</a><a href="assets/THIRD_PARTY_NOTICES.txt">Licences</a></nav>
 </footer>
 </body>

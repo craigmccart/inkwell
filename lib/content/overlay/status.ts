@@ -35,9 +35,6 @@ export class OverlayStatus {
 
   announce(update: OverlayStatusUpdate, anchor?: Rect): void {
     const layer = this.host.statusLayer;
-    layer.hidden = false;
-    layer.dataset.state = update.state;
-    layer.setAttribute('role', update.state === 'error' ? 'alert' : 'status');
     let message: string;
     if (update.state === 'checking') {
       message = update.issueCount
@@ -69,6 +66,9 @@ export class OverlayStatus {
     // when scrolling only changes its position.
     if (message !== this.message) {
       this.message = message;
+      layer.hidden = false;
+      layer.dataset.state = update.state;
+      layer.setAttribute('role', update.state === 'error' ? 'alert' : 'status');
       const label = layer.querySelector('span') ?? document.createElement('span');
       label.textContent = message;
       if (!label.isConnected) layer.prepend(label);
@@ -87,17 +87,18 @@ export class OverlayStatus {
         if (this.host.root.activeElement === existingButton) this.returnToField?.();
         existingButton.remove();
       }
-    }
-    const review = layer.querySelector('button');
-    if (review && 'issueCount' in update) {
-      review.textContent = String(update.issueCount);
-      review.title = message + ' Review with Alt+Shift+G.';
+      const review = layer.querySelector('button');
+      if (review && 'issueCount' in update) {
+        review.textContent = String(update.issueCount);
+        review.title = message + ' Review with Alt+Shift+G.';
+      }
     }
     this.reposition(anchor);
   }
 
   clear(): void {
     const layer = this.host.statusLayer;
+    if (layer.contains(this.host.root.activeElement)) this.returnToField?.();
     layer.hidden = true;
     layer.textContent = '';
     this.message = '';

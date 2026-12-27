@@ -27,6 +27,11 @@ test('only the Gmail message body may opt out of native spelling and still get r
       await page.getByRole('textbox', { name }).click();
       await expect(page.locator('inkwell-overlay')).toHaveCount(0);
     }
+    await body.evaluate(el => {
+      // The composer consumes its own events before bubble listeners can run.
+      el.addEventListener('input', event => event.stopImmediatePropagation());
+      el.addEventListener('keydown', event => event.stopImmediatePropagation());
+    });
     await body.click();
     await expect(page.locator('inkwell-overlay')).toBeAttached();
     await body.press('ControlOrMeta+End');
@@ -35,12 +40,25 @@ test('only the Gmail message body may opt out of native spelling and still get r
     const names = async () => (await cdp.send('Accessibility.getFullAXTree')).nodes.map(n => n.name?.value);
     await expect.poll(names).toContain('Review suggestions');
     await body.press('Alt+Shift+g');
-    await expect.poll(names).toContain('Apply change from recieve to receive');
+    await expect.poll(names).toContain('Apply change from recieve to receive. Spelt r, e, c, e, i, v, e.');
     await page.keyboard.press('Enter');
     await expect(body).toContainText('Did you receive the blue map?');
     await expect(body.locator('b')).toHaveText('Blue picnic notes');
     await body.press('ControlOrMeta+z');
     await expect(body).toContainText('Did you recieve the blue map?');
+    await expect(body.locator('b')).toHaveText('Blue picnic notes');
+    await expect.poll(names).toContain('Review suggestions');
+    await body.press('Alt+Shift+g');
+    await expect.poll(names).toContain('Apply change from recieve to receive. Spelt r, e, c, e, i, v, e.');
+    await page.keyboard.press('Enter');
+    await expect(body).toContainText('Did you receive the blue map?');
+    await body.press('ControlOrMeta+End');
+    await page.keyboard.type(' We should of left.');
+    await expect.poll(names).toContain('Review suggestions');
+    await body.press('Alt+Shift+g');
+    await expect.poll(names).toContain('Apply change from of to have');
+    await page.keyboard.press('Enter');
+    await expect(body).toContainText('Did you receive the blue map? We should have left.');
     await expect(body.locator('b')).toHaveText('Blue picnic notes');
   } finally {
     await context.close();

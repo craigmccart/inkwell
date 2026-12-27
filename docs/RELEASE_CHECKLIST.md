@@ -1,31 +1,28 @@
-# Release checklist for 0.3.0 beta
+# Release checklist for 0.3.1 beta
 
 ## 27 December 2026
 
-[PR #10](https://github.com/craigmccart/inkwell/pull/10) merged and the [demo](https://craigmccart.github.io/inkwell/#try) is live. The [validation record](VALIDATION.md) identifies the final ZIPs, automated checks and the results from signed-in Chrome. Remaining checks are listed below. The beta uses Developer mode.
+See the [0.3.1 validation record](VALIDATION.md#031-beta) for package hashes and the [release notes](RELEASE_NOTES.md) for update instructions. This is a Developer mode beta. The [0.3.0 checklist](https://github.com/craigmccart/inkwell/blob/v0.3.0/docs/RELEASE_CHECKLIST.md) covers the previous release.
 
 ## Candidate evidence
 
-- [x] Build the offline site and exercise it without remote requests.
-- [x] Check types, run unit tests, audit dependencies and regenerate bundled notices.
-- [x] Score the paired development fixtures offline and with local Qwen.
-- [x] Build and extract both ZIPs and compare every file to its build.
-- [x] Verify the installed browser harness in a fresh stable Chrome profile as well as Chromium and Edge.
-- [x] Exercise keyboard navigation, automated accessibility rules, narrow windows and 200% zoom.
-- [x] Confirm all seven [PR #10 checks](https://github.com/craigmccart/inkwell/pull/10/checks) passed before merging.
-- [x] Verify the final extracted files against the ZIPs and builds after browser tests.
-
-## Manual checks
-
-Use only new, unsent drafts containing invented text. Leave recipients blank. Never send a message or publish a post. Avoid any composer with pre-existing content. Remove only the new test draft you created and verify cleanup. Stop if ownership of a draft is unclear.
-
-- [x] Test Gmail with multiple paragraphs, bold formatting, mouse and keyboard review, Apply, undo and Dismiss.
-- [x] Test Facebook with a fresh post, multiple paragraphs, scrolling, Apply, undo and Dismiss.
-- [x] Record [signed-in Chrome results and cleanup](VALIDATION.md#signed-in-checks). Both sites have limitations.
-- [ ] Investigate missed rechecks after undo, the disappearing Facebook keyboard card and scrolling in longer posts. Compare a clean profile with a second writing tool active.
-- [ ] Use a screen reader to navigate setup, the active field, a correction and the review sidebar. Verify that quiet checking is understandable without repeated interruption.
+- [x] Run type checking, unit tests, dependency audit, notice generation and secret scans.
+- [x] Exercise the offline demo without remote requests in Chrome, Edge and Chromium.
+- [x] Package both extensions, compare every file with the build and check for permission changes.
+- [x] Check Gmail-style formatting and undo, including a second keyboard correction.
+- [x] Check a scrolling, focus-trapped Lexical dialog with keyboard review, Apply, undo and Dismiss.
+- [x] Exercise setup, a web field, spelling review and My Inkwell with Windows Narrator in Edge.
+- [ ] Repeat signed-in Facebook and Gmail checks on 0.3.1 with a second writing tool active. Compare with the isolated checks.
+- [ ] Ask regular screen reader users about announcement timing and the keyboard route to review. Try other screen readers and investigate Alt+Shift+G with Narrator.
 - [ ] Isolate extension network requests on live sites and repeat pause, site exclusion and model unavailability checks there.
+
+## How to repeat the signed-in checks
+
+Use fresh, unsent drafts with invented text and blank recipients. Never alter someone else's draft, send an email or publish a post. Stop if a composer already contains writing.
+
+1. In Gmail, use multiple paragraphs and a bold heading. Apply a spelling correction, wait for checking to finish and undo. Check that the underline returns, the heading stays bold and a second correction works. Discard only the new test draft and verify cleanup.
+2. In Facebook, use a post long enough to scroll. Check that underlines track the words and that keyboard review keeps focus inside the dialog. Apply, undo and dismiss. Clear only the test text, verify Post is disabled and close the empty composer.
 
 ## Publication
 
-The [GitHub release](https://github.com/craigmccart/inkwell/releases) assets are the tested Chrome and Edge ZIPs and SHA256SUMS.txt. Keep archives.json local because it contains build paths. Verify downloaded files against the [recorded checksums](VALIDATION.md#beta-zip-sha-256-checksums) and confirm the tag points to the reviewed merge. Check the live demo, installation guide and support links after deploying Pages. Browser store submission is outside this release.
+Wait for pull request checks and verify the merge tree. Publish just the tested ZIPs and SHA256SUMS.txt on [GitHub Releases](https://github.com/craigmccart/inkwell/releases). Keep archives.json local because it contains build paths. Verify both downloads against the [recorded hashes](VALIDATION.md#031-beta), check the release tag and test the deployed site. Browser store submission is outside this release.

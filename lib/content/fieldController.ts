@@ -5,9 +5,9 @@ import { chunkText, type Chunk } from '../checker/chunker';
 import type { FrameCheckState, IssueDto, PortResponse } from '../messaging/protocol';
 import type { Settings } from '../settings/schema';
 import { applyFix } from './applyFix';
-import { resolveEditable } from './editablePolicy';
+import { isManagedTextbox, resolveEditable } from './editablePolicy';
 import { requestId as createRequestId } from './requestId';
-import { getOverlayHost } from './overlay/host';
+import { getOverlayHost, mountOverlayFor } from './overlay/host';
 import { measureTextControl } from './overlay/mirror';
 import { SuggestionCard } from './overlay/card';
 import { OverlayStatus } from './overlay/status';
@@ -55,6 +55,7 @@ export class FieldController {
   private visible = true;
   private rafId: number | null = null;
   private debounceTimer: ReturnType<typeof setTimeout> | undefined;
+  private stopInsertionWatch?: () => void;
   private resizeObserver: ResizeObserver | null = null;
   private intersectionObserver: IntersectionObserver | null = null;
 
@@ -67,8 +68,12 @@ export class FieldController {
     private env: FieldEnv,
   ) {
     const host = getOverlayHost();
+    const returnToField = () => {
+      if (this.active) this.target.el.focus({ preventScroll: true });
+    };
     this.underlines = new UnderlineLayer(host, {
       onPress: (id, anchor) => this.showCard(id, anchor),
+      returnToField,
     });
     this.card = new SuggestionCard(host, {
       field: this.target.el,
@@ -82,11 +87,12 @@ export class FieldController {
     this.status = new OverlayStatus(host, () => {
       const first = this.visibleSpecs[0];
       if (first?.rects[0]) this.showCard(first.issueId, first.rects[0]);
-    }, () => this.target.el.focus({ preventScroll: true }));
+    }, returnToField);
   }
 
   private onInput = (event: Event): void => {
     if (!event.isTrusted) return;
+    this.stopInsertionWatch?.();
     this.userEdited = true;
     this.handleTextChange();
   };
@@ -150,17 +156,57 @@ export class FieldController {
     }
   };
 
-  private isLexicalTextbox(): boolean {
-    return this.target.kind === 'contenteditable' &&
-      this.target.el.matches('[data-lexical-editor="true"][role="textbox"]');
-  }
+  // Managed editors can cancel paste/beforeinput and commit text themselves,
+  // skipping input. Observe only this event turn, never the clipboard or a
+  // prefilled draft. An intent without an insertion at the caret is a no-op.
+  private onEditorIntent = (event: Event): void => {
+    const el = this.target.el;
+    if (!event.isTrusted || event.target !== el || this.composing || !isManagedTextbox(el) ||
+        !el.matches(':focus') || resolveEditable(el)?.el !== el) return;
+    let typed: string | null = null;
+    if (event instanceof InputEvent) {
+      if (event.isComposing) return;
+      if (event.inputType === 'historyUndo' || event.inputType === 'historyRedo') {
+        if (this.userEdited) this.scheduleCheck();
+        return;
+      }
+      if (!['insertText', 'insertReplacementText', 'insertFromPaste'].includes(event.inputType)) return;
+      if (event.inputType !== 'insertFromPaste') {
+        typed = event.data;
+        if (!typed) return;
+      }
+    }
+    if (!this.userEdited && el.ownerDocument.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode()) return;
+    this.stopInsertionWatch?.();
+    const observer = new MutationObserver(records => {
+      const selection = el.ownerDocument.getSelection();
+      const caret = selection?.focusNode;
+      if (!selection?.isCollapsed || !(caret instanceof Text) || !selection.focusOffset ||
+          !el.contains(caret) || !records.some(record => record.target === caret ||
+            Array.from(record.addedNodes).some(node => node.contains(caret)))) return;
+      if (!this.active || this.composing || !el.matches(':focus') || !isManagedTextbox(el) ||
+          resolveEditable(caret.parentElement)?.el !== el) return;
+      if (typed && !caret.data.endsWith(typed, selection.focusOffset)) return;
+      stop();
+      this.userEdited = true;
+      this.handleTextChange();
+    });
+    const stop = () => {
+      observer.disconnect();
+      clearTimeout(expiry);
+      this.stopInsertionWatch = undefined;
+    };
+    const expiry = setTimeout(stop, 0);
+    this.stopInsertionWatch = stop;
+    observer.observe(el, { subtree: true, childList: true, characterData: true });
+  };
 
   private onFieldKeyDown = (event: KeyboardEvent): void => {
     if (!event.isTrusted || event.repeat || event.isComposing || this.composing) return;
-    // Lexical handles history itself and may prevent the native input event.
+    // A managed editor may handle history itself and prevent the native input event.
     // Leave its shortcut alone. A keypress never authorises the initial read.
     if (this.userEdited && (event.ctrlKey || event.metaKey) && !event.altKey &&
-        (event.code === 'KeyZ' || event.code === 'KeyY') && this.isLexicalTextbox()) {
+        (event.code === 'KeyZ' || event.code === 'KeyY') && isManagedTextbox(this.target.el)) {
       this.scheduleCheck();
       return;
     }
@@ -180,18 +226,27 @@ export class FieldController {
     if (this.active) return;
     this.active = true;
     const el: HTMLElement = this.target.el;
-    el.addEventListener('input', this.onInput);
+    mountOverlayFor(el);
+    el.addEventListener('input', this.onInput, true);
+    el.addEventListener('beforeinput', this.onEditorIntent, true);
+    el.addEventListener('paste', this.onEditorIntent, true);
     el.addEventListener('click', this.onFieldClick);
-    el.addEventListener('keydown', this.onFieldKeyDown);
+    el.addEventListener('keydown', this.onFieldKeyDown, true);
     el.addEventListener('compositionstart', this.onCompositionStart);
     el.addEventListener('compositionend', this.onCompositionEnd);
     // Capture phase catches every scrolling ancestor, including internal scroll.
     document.addEventListener('scroll', this.onScrollOrResize, { capture: true, passive: true });
     window.addEventListener('resize', this.onScrollOrResize);
-    this.resizeObserver = new ResizeObserver(() => this.scheduleRender());
+    this.visible = true;
+    this.resizeObserver = new ResizeObserver((_, observer) => {
+      if (observer === this.resizeObserver) this.scheduleRender();
+    });
     this.resizeObserver.observe(el);
-    this.intersectionObserver = new IntersectionObserver((entries) => {
-      this.visible = entries[0]?.isIntersecting ?? true;
+    this.intersectionObserver = new IntersectionObserver((entries, observer) => {
+      // A modal can leave and re-enter the viewport in a single batch.
+      // A disconnected observer may also deliver a final queued callback.
+      if (observer !== this.intersectionObserver) return;
+      this.visible = entries.at(-1)?.isIntersecting ?? true;
       this.scheduleRender();
     });
     this.intersectionObserver.observe(el);
@@ -204,9 +259,12 @@ export class FieldController {
     if (!this.active) return;
     this.active = false;
     const el: HTMLElement = this.target.el;
-    el.removeEventListener('input', this.onInput);
+    this.stopInsertionWatch?.();
+    el.removeEventListener('input', this.onInput, true);
+    el.removeEventListener('beforeinput', this.onEditorIntent, true);
+    el.removeEventListener('paste', this.onEditorIntent, true);
     el.removeEventListener('click', this.onFieldClick);
-    el.removeEventListener('keydown', this.onFieldKeyDown);
+    el.removeEventListener('keydown', this.onFieldKeyDown, true);
     el.removeEventListener('compositionstart', this.onCompositionStart);
     el.removeEventListener('compositionend', this.onCompositionEnd);
     document.removeEventListener('scroll', this.onScrollOrResize, true);
@@ -238,11 +296,13 @@ export class FieldController {
     this.incomplete.clear();
     this.hasCompletedCheck = false;
     this.composing = false;
+    mountOverlayFor(null);
     this.report(0);
     this.env.reportStatus?.({ phase: 'idle', count: 0 });
   }
 
   settingsChanged(): void {
+    this.stopInsertionWatch?.();
     clearTimeout(this.debounceTimer);
     if (this.pending.size > 0) {
       this.env.port.cancel([...this.pending.keys()]);
@@ -314,9 +374,9 @@ export class FieldController {
 
   private requestChecks(): void {
     if (!this.active || this.composing || !this.userEdited || resolveEditable(this.target.el)?.el !== this.target.el) return;
-    // Lexical can replace the DOM after a trusted edit. Refresh the index for
+    // Editors can replace the DOM after a trusted edit. Refresh the index for
     // caret mapping, and check the settled text instead of stale input offsets.
-    if (this.isLexicalTextbox()) {
+    if (isManagedTextbox(this.target.el)) {
       if (!this.target.el.matches(':focus')) return;
       const previous = this.textIndexCache?.text;
       const settled = this.getText();
@@ -400,7 +460,7 @@ export class FieldController {
   }
 
   private scheduleRender(): void {
-    if (this.rafId !== null) return;
+    if (!this.active || this.rafId !== null) return;
     this.rafId = requestAnimationFrame(() => {
       this.rafId = null;
       this.render();
@@ -408,10 +468,15 @@ export class FieldController {
   }
 
   private render(): void {
-    if (!this.active || !this.userEdited || this.composing || !this.visible) {
+    if (!this.active) return;
+    if (!this.userEdited || this.composing || !this.visible) {
+      this.card.hide(true);
       this.underlines.clear();
       this.visibleSpecs = [];
-      this.card.hide();
+      if (!this.visible) {
+        this.status.clear();
+        this.report(0);
+      }
       return;
     }
 
@@ -483,13 +548,15 @@ export class FieldController {
         .filter((r): r is Rect => r !== null);
       if (rects.length > 0) visibleSpecs.push({ ...spec, rects });
     }
-    this.underlines.render(visibleSpecs);
-    this.visibleSpecs = visibleSpecs;
     if (this.card.visibleIssueId) {
       const anchor = visibleSpecs.find(spec => spec.issueId === this.card.visibleIssueId)?.rects[0];
       if (anchor) this.card.reposition(anchor);
-      else this.card.hide();
+      // Return focus before removing a keyboard-opened card. Otherwise the
+      // focusout event ends the review when its mark scrolls out of view.
+      else this.card.hide(true);
     }
+    this.underlines.render(visibleSpecs);
+    this.visibleSpecs = visibleSpecs;
     const visibleCount = new Set(visibleSpecs.map((spec) => spec.issueId)).size;
     this.report(visibleCount);
     if (visibleCount && this.pending.size > 0) {

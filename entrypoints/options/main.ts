@@ -125,7 +125,6 @@ async function refreshDictionary(message: string): Promise<void> {
 function showResult(tone: 'ok' | 'error' | 'busy', message: string): void {
   saveResult.textContent = message;
   saveResult.setAttribute('data-tone', tone);
-  saveResult.hidden = false;
   if (document.activeElement === saveBtn) {
     (nextSteps.hidden ? saveResult : nextSteps).scrollIntoView({ block: 'nearest' });
   }
@@ -211,7 +210,8 @@ async function persist(): Promise<boolean> {
 form.addEventListener('input', e => {
   if (e.target === dictionaryInput) return; // The dictionary is saved separately.
   editVersion++;
-  saveResult.hidden = true;
+  // Leave the empty live region mounted so the next save can be announced.
+  saveResult.textContent = '';
   nextSteps.hidden = true;
 });
 
@@ -286,7 +286,7 @@ modeSelect.addEventListener('change', () => {
   modelPicker.reset();
   modelListGeneration++;
   modelsHint.hidden = true;
-  saveResult.hidden = true;
+  saveResult.textContent = '';
 });
 
 dictionaryAdd.addEventListener('click', () => {

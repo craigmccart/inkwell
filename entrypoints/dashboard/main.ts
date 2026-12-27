@@ -29,6 +29,7 @@ import { PortClient } from '../../lib/content/portClient';
 import { chunkText } from '../../lib/checker/chunker';
 import { fnvHash } from '../../lib/checker/hash';
 import { measureTextareaRanges } from '../../lib/ui/textareaMirror';
+import { correctionLabel } from '../../lib/ui/spellingDescription';
 import { applyEdits, replaceRange, restore, snapshot, type Snapshot } from '../../lib/ui/textEdit';
 import { sendTyped } from '../../lib/messaging/typed';
 import { validateProviderEndpoint } from '../../lib/providers/validation';
@@ -501,6 +502,7 @@ async function runChecker(options: { continueExisting?: boolean } = {}) {
           }
           console.error('Checker error:', response.hint);
           renderSuggestions();
+          if (checkerClient.dead) renderConnectionFailed();
           return;
         }
 
@@ -533,8 +535,6 @@ async function runChecker(options: { continueExisting?: boolean } = {}) {
   };
 
   dispatchNext();
-
-  if (checkerClient.dead) renderConnectionFailed();
 }
 
 function renderConnectionFailed() {
@@ -726,7 +726,7 @@ function renderSuggestions() {
       <div class="suggestion-original"><del>${esc(issue.original)}</del> <span aria-hidden="true">→</span> <ins>${esc(issue.replacement)}</ins></div>
       <div class="suggestion-type">${esc(issue.type)}</div>
       <div class="suggestion-actions">
-        <button type="button" class="btn-accept-suggestion" aria-label="Accept change from ${esc(issue.original)} to ${esc(issue.replacement)}">Accept</button>
+        <button type="button" class="btn-accept-suggestion">Accept</button>
         <button type="button" class="btn-dismiss-suggestion" aria-label="Dismiss suggestion for ${esc(issue.original)}">Dismiss</button>
         ${issue.type === 'spelling' && /^[\p{L}]+(?:['’\-][\p{L}]+)*$/u.test(issue.original) && issue.original.length<=80 ? `
           <button type="button" class="btn-add-dictionary" title="Add to dictionary" aria-label="Add to dictionary">Add to dictionary</button>
@@ -734,7 +734,9 @@ function renderSuggestions() {
         ` : ''}
       </div>`;
 
-    card.querySelector('.btn-accept-suggestion')?.addEventListener('click', () => acceptSuggestion(issue));
+    const accept = card.querySelector('.btn-accept-suggestion')!;
+    accept.setAttribute('aria-label', correctionLabel('Accept', issue));
+    accept.addEventListener('click', () => acceptSuggestion(issue));
     card.querySelector('.btn-locate-suggestion')?.addEventListener('click',()=>selectSuggestion(issue.id,true));
     card.addEventListener('click',event=>{if(!(event.target as Element).closest('button'))selectSuggestion(issue.id,true);});
     card.querySelector('.btn-dismiss-suggestion')?.addEventListener('click', () => dismissSuggestion(issue.id));
