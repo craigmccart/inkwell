@@ -4,7 +4,7 @@ Report suspected vulnerabilities through the [private security advisory form](ht
 
 ## Scope
 
-The current review target is the 0.3.1 beta. Historical reports describe older builds and may refer to retired features.
+The current review target is the 0.3.2 beta. Historical reports describe older builds and may refer to retired features.
 
 Inkwell treats page content and model replies as untrusted. The worker checks caller context, site controls, consent and request budgets. The local provider validates literal loopback origins, checks cloud status and installed model metadata and rejects redirects. A trusted local process remains essential. No browser extension can guarantee that a different process listening on the chosen port handles data responsibly.
 

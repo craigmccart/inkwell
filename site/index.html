@@ -3,8 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="Try Inkwell, a private writing assistant with offline English proofreading and optional local AI.">
-  <title>Write freely | Inkwell</title>
+  <title>Inkwell | Offline spelling and grammar for Chrome and Edge</title>
+  <meta name="description" content="Try Inkwell in your browser. Check English spelling and grammar offline and review each change. Free and open source for Chrome and Edge.">
+  <link rel="canonical" href="https://craigmccart.github.io/inkwell/">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://craigmccart.github.io/inkwell/">
+  <meta property="og:title" content="Inkwell | Offline spelling and grammar for Chrome and Edge">
+  <meta property="og:description" content="Try the demo without installing anything. Inkwell checks your writing in your browser and lets you decide what to change.">
+  <meta property="og:image" content="https://craigmccart.github.io/inkwell/assets/inkwell-preview-1200x630.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Inkwell suggests changing ‘recieve’ to ‘receive’ in a draft message. The writer can apply or dismiss the change.">
   <link rel="icon" href="assets/brand-mark.svg">
   <link rel="stylesheet" href="style.css">
   <script src="demo.js" defer></script>
@@ -18,11 +27,10 @@
 <main id="main">
 <section class="hero">
   <div class="pitch">
-    <p class="eyebrow"><span class="dot"></span> Private writing assistant</p>
-    <h1>Write freely.<br><em>Stay you.</em></h1>
-    <p class="intro">Check spelling and grammar offline as you write. Choose which sites Inkwell checks and whether to use local AI.</p>
+    <h1>Proofread offline</h1>
+    <p class="intro">Inkwell checks English spelling and grammar in your browser. Try it on the sample text or type a sentence of your own.</p>
     <div class="actions"><a class="button" href="help.html#install">Get the extension <span aria-hidden="true">↗</span></a><a href="privacy.html">How Inkwell uses your data</a></div>
-    <p class="fine">Chrome and Edge · Free and open source</p>
+    <p class="fine">Desktop Chrome and Edge · Free and open source · <a href="https://github.com/craigmccart/inkwell/releases/tag/v0.3.2">0.3.2 beta</a></p>
   </div>
   <div id="try" class="demo" data-inkwell-disable>
     <div class="demo-top">
@@ -54,20 +62,20 @@ See you on Friday!</textarea>
   <p id="sample-help" class="caption">Try up to 2,500 characters in UK English. This demo uses no AI and saves no drafts. Click a marked word or press Alt+Shift+G to review it.</p>
 </section>
 <section class="feature">
-  <div><p class="eyebrow">My Inkwell</p><h2>Give the draft some room.</h2>
-    <p>Write a longer piece, import a document or work through suggestions one at a time. Headings, formatting and local backups come built in.</p>
+  <div><h2>Review longer drafts in My Inkwell</h2>
+    <p>Start a draft or import a document. Review suggestions alongside your writing, then save a local backup.</p>
     <a href="help.html#documents">Explore the editor →</a>
   </div>
   <img src="assets/screenshot-writing-workspace-1280x800.png" width="1280" height="800" alt="My Inkwell editor with underlined text and a correction panel" loading="lazy">
 </section>
 <section class="feature closing">
-  <h2>A second opinion, on your terms.</h2>
-  <div><p>Offline dictionaries and rules handle everyday slips. Connect a local Ollama model for context, a shorter version or a different tone. You decide what to change.</p>
+  <h2>Optional local AI with Ollama</h2>
+  <div><p>Spelling and grammar checks work without a model. If you connect Ollama, Inkwell sends passages to the model on your computer for context. You can also ask it to shorten a paragraph or change the tone.</p>
   <a href="security.html">Read the security case study →</a></div>
 </section>
 </main>
 <footer>
-  <span>Inkwell · 0.3.1 beta</span>
+  <span>Inkwell · 0.3.2 beta</span>
   <nav aria-label="Footer"><a href="compatibility.html">Compatibility</a><a href="support.html">Help</a><a href="https://github.com/craigmccart/inkwell">GitHub</a><a href="assets/THIRD_PARTY_NOTICES.txt">Licences</a></nav>
 </footer>
 </body>

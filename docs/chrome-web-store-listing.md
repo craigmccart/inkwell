@@ -1,6 +1,6 @@
 # Inkwell for Chrome
 
-Chrome Web Store candidate 0.3.2. The [validation record](VALIDATION.md#032-store-candidate) identifies the tested ZIP. The GitHub beta remains 0.3.1.
+Draft for a possible Chrome Web Store listing. Inkwell 0.3.2 is distributed on [GitHub Releases](https://github.com/craigmccart/inkwell/releases/tag/v0.3.2). The [validation record](VALIDATION.md#032-beta) identifies the tested ZIPs.
 
 - **Name** Inkwell – Offline English Proofreader
 - **Summary** Check English spelling and grammar offline as you type. Review longer drafts in My Inkwell or add local AI with Ollama.

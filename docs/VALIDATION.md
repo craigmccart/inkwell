@@ -1,19 +1,24 @@
 # Inkwell beta validation
 
-## 0.3.2 Store candidate
+## 0.3.2 beta
 
-Windows, 27 December 2026. The candidate uses the same permissions as 0.3.1 and requires users to accept the revised privacy notice before checking resumes. The GitHub downloads and the signed-in results below still refer to 0.3.1.
+Windows, 27 December 2026. The [public beta](https://github.com/craigmccart/inkwell/releases/tag/v0.3.2) uses the same permissions as 0.3.1. Upgraders need to accept the revised privacy notice before checking resumes. The [signed-in Facebook and Gmail results](#signed-in-retest-on-031) cover the previous version.
 
 ### Package tests
 
-The Chrome upload archive contained 43 files. Each extracted file matched the build. The SHA-256 for this specific ZIP is `b8820625815e46b20671a08d97478b061b1a3b70559d863d671d4b4fa273e24c`. Rebuilding can change ZIP metadata.
+Both ZIPs contained 43 files. Each extracted file matched its browser build. These [SHA-256 checksums](https://github.com/craigmccart/inkwell/releases/download/v0.3.2/SHA256SUMS.txt) identify the exact tested archives. Rebuilding can change ZIP metadata.
+
+```text
+b8820625815e46b20671a08d97478b061b1a3b70559d863d671d4b4fa273e24c  inkwell-0.3.2-chrome-beta.zip
+b7365558090ea30a89d5d96c68183989f75ef5ec60343b44be6d372993a99e65  inkwell-0.3.2-edge-beta.zip
+```
 
 - TypeScript passed and 602 unit tests passed. Eleven optional local-model tests were skipped. The dependency audit reported no known vulnerabilities and the generated third-party notices matched the checked-in file. Gitleaks found no secrets in either packaged build or the site.
 - In fresh profiles, Chrome 159 and Playwright Chromium each passed 48 installed-extension tests on the extracted Chrome upload. Edge 159 passed 48 on the corresponding Edge package. Each skipped the optional live Ollama test. Tests included a local service reporting cloud features enabled, offline fallback, site controls, a Gmail-style message and a scrolling Lexical editor. These are controlled examples. We did not repeat the signed-in tests on this build.
 - The upgrade test started with previous consent and a saved document. Checking stayed off, a backup was available and the document survived renewed consent. A page open during setup could start checking after opt-in.
-- The static site build verified 91 internal references. Chrome, Edge and Chromium passed the offline demo tests, including keyboard use and light and dark accessibility checks. The Store screenshots came from Chrome running the extracted package with invented writing.
+- Chrome, Edge and Chromium passed the offline demo tests, including keyboard use and light and dark accessibility checks. Screenshots use invented writing in a disposable Chrome profile.
 
-The first Edge run had 47 passes and a race between two navigations to Settings. We changed the install test to use the tab opened by the extension. Two retries in other browsers timed out waiting for editor controls while Narrator was active in another profile. With the speech session closed, the revised install test passed separately in Edge, Chrome and Chromium on the same extracted packages.
+The first Edge run had 47 passes and a race between two navigations to Settings. We changed the install test to use the tab opened by the extension. Two retries in other browsers timed out waiting for editor controls while Narrator was active in another profile. With the speech session closed, the revised install test passed separately in Edge, Chrome and Chromium on the same extracted packages. The full Edge rerun passed all 48 offline checks.
 
 ### Keyboard and speech
 
@@ -24,6 +29,8 @@ The screen reader status now has a persistent live region separate from the chan
 In an earlier candidate on Edge 159 with Windows Narrator, Tab reached the spelling mark for “recieve”. Space opened the dialog and focused Apply. Escape returned to the mark and Shift+Tab reached the field. Windows input simulation delivered the letter G with both modifiers but no physical key code in Chrome. The revised shortcut accepts the letter when the code is missing, while retaining the original physical shortcut.
 
 On the final extracted Chrome ZIP in a fresh Chrome 159 profile, Alt+Shift+G from the writing field opened review with Narrator both on and off. With Windows Narrator running, we heard “Spelling suggestion dialog”, the Apply action and all seven letters of “receive” in order. Space applied the correction. Ctrl+Z restored “recieve” and Narrator announced one suggestion. Dismiss left the text unchanged and Tab reached the next page control.
+
+Narrator also read the consent label and the offline save confirmation. In My Inkwell, it announced the writing suggestions region and pronounced each letter of “receive” on Accept. Enter applied the correction and the draft saved.
 
 With Narrator scan mode on, waiting on the spelling mark before pressing Space sometimes left it unopened. After Narrator announced “Scan off”, Space opened review on the same mark. Use Alt+Shift+G from the field or turn off scan mode for this interaction. The check used simulated Windows input, the existing speech settings and invented text. Physical keyboard testing, NVDA and feedback from regular screen reader users are still outstanding.
 

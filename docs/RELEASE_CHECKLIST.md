@@ -1,8 +1,8 @@
 # Inkwell release checklist
 
-## 0.3.2 Chrome Web Store candidate
+## 0.3.2 public beta
 
-27 December 2026. The public GitHub beta remains 0.3.1. [Candidate checks](VALIDATION.md#032-store-candidate) cover a separate build. No Store upload or approval is implied.
+27 December 2026. [GitHub Releases](https://github.com/craigmccart/inkwell/releases/tag/v0.3.2) is the distribution channel. Use only the two tested ZIPs and SHA256SUMS.txt. Keep archives.json local because it contains build paths. See the [test results and checksums](VALIDATION.md#032-beta).
 
 - [x] Gate site identification and web checks on saved consent. Require renewed consent on upgrade and offer a backup first. Check both fresh and upgraded profiles.
 - [x] Verify Tab, Space, Escape and reverse navigation in a field with no room for a badge and another control immediately after it.
@@ -10,9 +10,8 @@
 - [x] Prepare the [listing and reviewer instructions](chrome-web-store-listing.md) and current screenshots using invented examples.
 - [x] Listen for all seven letters of “receive” and the result count in Chrome with Narrator. Check Alt+Shift+G with and without the physical key code.
 - [ ] Get feedback from regular screen reader users on their own keyboards. Record differences with other screen readers.
-- [ ] Verify the deployed homepage, privacy and support links and review the Limited Use statement against the upload.
-- [ ] Confirm the publisher account, contact address, trader status and two-step verification. Check any applicable fee with the publisher.
-- [ ] Upload only the Chrome extension ZIP. Compare permissions, descriptions and data-use answers against the package. The publisher reviews and makes the certifications before submitting.
+
+For each publication, verify the public release downloads against the recorded hashes, deploy Pages and check the live demo, installation, privacy and support links. The [Store listing](chrome-web-store-listing.md) remains a draft.
 
 For additional accessibility feedback, use the [screen reader checks](#screen-reader-checks). Keep independent user feedback separate from the automated and Windows checks.
 

@@ -33,10 +33,11 @@
 <p>The first AI pass over our correspondence examples suggested changing valid British usage such as “the jury have”. We added a check for collective nouns and kept those examples in the suite. Missing articles still cause trouble.</p>
 <p>In one Chrome test of the 0.3.0 beta with AI enabled, My Inkwell showed its first spelling suggestion 590 ms after typing stopped. In the separate benchmark, the first request to a cold Qwen model took 39.4 seconds while three browser test suites were running. Showing offline results first lets the writer carry on while the model works.</p>
 <p>A browser test deliberately connected to a local service that reported cloud features enabled. It received only status checks. Offline corrections stayed available and the review showed what was missing.</p>
-<p>Automated tests use disposable browser profiles, a nested email composer and a real Lexical editor. We also tested 0.3.1 with invented text in unsent Gmail and Facebook drafts while Grammarly was active. See the <a href="https://github.com/craigmccart/inkwell/blob/main/docs/VALIDATION.md">test results by version</a>.</p>
+<h2>Checks for 0.3.2</h2>
+<p>In the upgrade test, checking stayed off until the user agreed to the new privacy notice. The user could back up a saved document first. We also tested a nested email composer and a Lexical editor in disposable browser profiles. The signed-in Gmail and Facebook checks with Grammarly used 0.3.1. See the <a href="https://github.com/craigmccart/inkwell/blob/main/docs/VALIDATION.md">test results by version</a>.</p>
 </main>
 <footer>
-  <span>Inkwell · 0.3.1 beta</span>
+  <span>Inkwell · 0.3.2 beta</span>
   <nav aria-label="Footer"><a href="compatibility.html">Compatibility</a><a href="support.html">Help</a><a href="https://github.com/craigmccart/inkwell">GitHub</a><a href="assets/THIRD_PARTY_NOTICES.txt">Licences</a></nav>
 </footer>
 </body>
