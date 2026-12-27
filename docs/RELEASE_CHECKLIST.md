@@ -2,6 +2,10 @@
 
 A draft PR, a public website deployment, publication of a beta and submission to a store are separate decisions.
 
+## 27 December 2026
+
+The [tested code](https://github.com/craigmccart/inkwell/commit/11bd61ccb9b626e0c5a9bfe3926685667dfeef3a) passed all seven GitHub checks after review of one CodeQL false positive. The [validation record](VALIDATION.md) identifies the two tested ZIPs, the restored CodeQL schedule, the dependency audit and the tests on three browsers. The manual checks below remain open. Confirm the release scope before merging or publishing.
+
 ## Candidate evidence
 
 - [x] Build the offline site and exercise it without remote requests.

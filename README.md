@@ -1,14 +1,37 @@
 # Inkwell
 
-A private English proofreader for Chrome and Edge. The 0.3.0 beta candidate combines a browser extension, a document editor called **My Inkwell** and a small web demo. It works offline by default. Contextual review and rewriting use an optional local Ollama model.
+Inkwell checks English spelling and grammar in Chrome and Edge. Pause after typing, click an underline and choose whether to apply the suggestion. For longer drafts, open the built-in editor, **My Inkwell**.
 
-[Beta notes](docs/RELEASE_NOTES.md) · [Security case study](site/security.html) · [Test results and limitations](docs/VALIDATION.md) · [Privacy](PRIVACY.md) · [Build and test](TEST_INFRA.md)
+**The 0.3.0 beta works offline by default.** No account or API key is needed. Optional contextual checks and rewriting run on your computer through Ollama.
+
+[Install the extension](#install-the-extension) · [Try the demo](#try-the-demo) · [Beta notes](docs/RELEASE_NOTES.md) · [Privacy](PRIVACY.md) · [Test results and limitations](docs/VALIDATION.md)
 
 ![Inkwell showing a selected spelling correction and a grammar suggestion](docs/store-assets/screenshot-writing-workspace-1280x800.png)
 
+## Install the extension
+
+Use desktop Chrome or Edge. Inkwell loads as an unpacked extension in Developer mode. If you already have Inkwell, [back up your drafts before updating](#updating-inkwell).
+
+**If you have a beta ZIP**, extract `inkwell-0.3.0-chrome-beta.zip` or `inkwell-0.3.0-edge-beta.zip` into a folder you intend to keep. You can [verify its SHA-256 checksum](docs/VALIDATION.md#beta-zip-sha-256-checksums). The source archive GitHub generates needs a build first.
+
+**To build from source**, use Node.js 22.13 or newer and npm 10 or newer. Download the [0.3.0 source snapshot](https://github.com/craigmccart/inkwell/archive/11bd61ccb9b626e0c5a9bfe3926685667dfeef3a.zip) or use this checkout. Run the following commands from the extracted project folder.
+
+```sh
+npm ci
+npm run build
+```
+
+Chrome uses `.output/chrome-mv3`. For Edge, run `npm run build:edge` in place of `npm run build` and use `.output/edge-mv3`.
+
+1. Open `chrome://extensions` or `edge://extensions`. Switch on **Developer mode** and choose **Load unpacked**. Select the extracted extension or build folder containing `manifest.json`.
+2. Read the privacy notice, leave checking offline, tick the box and choose **Save settings**. Refresh any tabs that were already open.
+3. Type “We should of left earlier.” in a text area. Pause, then click the marked word or press **Alt+Shift+G**. Choose **Apply** and try **Ctrl+Z**. Press **Escape** to close a card without changing the text.
+
+Use the toolbar popup to pause checking for 15 minutes or disable it on one site. If two assistants underline the same text, pause one of them for that site. The built-in demo runs its own checker.
+
 ## Try the demo
 
-Use Node.js 22.13 or newer and npm 10 or newer. From this checkout run the following commands.
+To try the checker without installing the extension, use the same Node.js and npm versions. From the project folder run the following commands.
 
 ```sh
 npm ci
@@ -17,16 +40,15 @@ npm run build:site
 
 Open `.output/site/index.html` directly. Try accepting the first correction, dismissing the next and undoing a change. Replace the example with your own words. The demo uses the extension’s UK dictionary and rules. It makes no model requests and saves no drafts.
 
-## Install the extension
+## My Inkwell
 
-1. Run `npm run build` for Chrome or `npm run build:edge` for Edge. Alternatively extract the matching candidate ZIP into a folder you intend to keep.
-2. Open `chrome://extensions` or `edge://extensions`, switch on Developer mode and choose **Load unpacked**. Select `.output/chrome-mv3`, `.output/edge-mv3` or the extracted folder containing `manifest.json`.
-3. Read the privacy notice, leave checking offline, tick the box and choose **Save settings**. Refresh any tabs that were already open.
-4. Type “We should of left earlier.” in a text area. Pause, then click the marked word or press **Alt+Shift+G**. Choose **Apply** and try **Ctrl+Z**. Press **Escape** to close a card without changing the text.
+Start a draft or import TXT, Markdown, DOCX or PDF text. Follow the underlines or review suggestions in the side panel. The editor supports formatting, document recovery and local backups. Complex layouts and scanned PDFs may need manual work.
 
-Use the toolbar popup to pause checking for 15 minutes or disable it on one site. If two assistants underline the same text, pause one of them for that site. The built-in demo runs its own checker.
+## Updating Inkwell
 
-In **My Inkwell**, start a draft or import TXT, Markdown, DOCX or PDF text. Follow the underlines or review suggestions in the side panel. The editor supports formatting, document recovery and local backups. Complex layouts and scanned PDFs may need manual work. Export a backup before changing installations. Removing an extension can erase its data.
+Export your drafts before updating. In 0.3.0, **My Inkwell → Settings → Backup and recovery → Download backup** saves up to 50 MiB. If you have an earlier version or exceed the limit, export each document individually. Check that your files open before proceeding.
+
+Replace the extension files in the same folder and choose **Reload** on the extensions page. Moving the folder can change the extension ID. Removing the extension can erase its data.
 
 Upgrades remove saved cloud credentials from extension storage and move unsupported provider configurations to offline checking. Any old keys remain valid with their issuers until revoked.
 
@@ -42,8 +64,10 @@ In AI mode, automatic checks can pass text to Ollama after a pause. Select a pas
 
 ## Scope
 
-Desktop Chrome and Edge from version 131 are the build target. Automated tests exercise nested email composers and a real Lexical editor with formatting and undo. Signed-in Gmail and Facebook checks remain open. Review every suggested change, especially names, technical terms and dialect choices.
+Desktop Chrome and Edge from version 131 are the build target. Automated tests exercise nested email composers and a real Lexical editor with formatting and undo. Signed-in Gmail, Facebook and human screen-reader checks remain open. Review every suggested change, especially names, technical terms and dialect choices.
 
-This branch is a review candidate. It does not publish a website, store listing or release automatically. See the [release checklist](docs/RELEASE_CHECKLIST.md).
+## Contributing
+
+To [report a problem](https://github.com/craigmccart/inkwell/issues), include the browser and extension versions, what you expected and a made-up example that reproduces it. Please leave out personal drafts and credentials. For code changes, include a regression test and follow the [build and test guide](TEST_INFRA.md). A proofreading rule should cover both a mistake and a similar sentence that should stay unchanged.
 
 [MIT licence](LICENSE) · [Bundled notices](public/THIRD_PARTY_NOTICES.txt) · [Report a security issue](SECURITY.md)

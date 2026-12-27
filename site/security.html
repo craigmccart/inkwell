@@ -31,7 +31,7 @@
 <h2>Results and limits</h2>
 <p>Across 500 short examples, the offline checker caught 182 of 192 planted mistakes. Adding Qwen 2.5 7B Instruct brought that to 189. Neither mode offered extra edits in this run. One model response included output the checker rejected. We used these examples to improve the rules, so the scores do not predict accuracy on new writing.</p>
 <p>The first AI pass over our correspondence examples suggested changing valid British usage such as “the jury have”. We added a check for collective nouns and kept those examples in the suite. Missing articles still cause trouble.</p>
-<p>In a Chrome test with AI enabled, the editor showed its first spelling suggestion 545 ms after typing stopped. A separate check with a cold Qwen model took 2.69 seconds on the same computer. Showing offline results first lets the writer carry on while the model works.</p>
+<p>In Chrome with AI enabled, the editor showed its first spelling suggestion 812 ms after typing stopped. The first request to a cold Qwen model took 39.4 seconds while three browser test suites were running. Showing offline results first lets the writer carry on while the model works.</p>
 <p>A browser test deliberately connected to a local service that reported cloud features enabled. It received only status checks. Offline corrections stayed available and the review showed what was missing.</p>
 <p>Tests use disposable browser profiles, a nested email composer and a real Lexical editor. Signed-in Gmail and Facebook still need manual checks. Explore the <a href="https://github.com/craigmccart/inkwell/pull/10">beta review, measurements and test fixtures</a>.</p>
 </main>
