@@ -27,10 +27,8 @@ nav a,.wordmark,.button{text-decoration:none}
 .hero{padding-top:clamp(24px,3vw,54px)}
 h1,h2,h3{letter-spacing:-.045em;font-weight:820;line-height:1.08;margin:0}
 h1{font-size:clamp(54px,6.35vw,96px);line-height:1.02;letter-spacing:-.065em}
-h1 em{font-style:normal;position:relative;color:var(--accent)}
 h2{font-size:clamp(36px,3.9vw,62px)}
 .eyebrow{display:flex;align-items:center;gap:10px;font-weight:790;font-size:15px;color:var(--accent);margin:0 0 24px}
-.dot{width:10px;height:10px;border-radius:50%;background:#0b8775;box-shadow:0 0 0 5px #e0eee5}
 .intro{max-width:38ch;font-size:clamp(19px,1.57vw,24px);line-height:1.5;margin:30px 0 34px}
 .fine,.caption{font-size:15px;color:var(--muted)}
 .caption{grid-column:2;text-align:center;line-height:1.4;margin:18px 0 0}
@@ -64,7 +62,7 @@ code{font-size:.89em;color:var(--accent);background:var(--soft);padding:2px 5px;
 footer{padding:34px 0;border-top:1px solid var(--line);font-size:15px}
 @media(max-width:920px){.hero,.feature{grid-template-columns:minmax(0,1fr);gap:26px;max-width:650px;margin:auto}.caption{grid-column:1;margin:0}.intro{max-width:46ch}}
 @media(max-width:600px){header,nav,.actions{gap:14px}header{padding-top:18px}nav{font-size:14px}.install{padding:6px 10px}.demo-top{padding:6px 9px 10px}.demo-top strong{font-size:16px;gap:5px}.demo-top button{font-size:13px}.review{padding:8px 12px 14px}.row{gap:4px}.row button{font-size:14px}#sample,#highlights{padding:14px 9px;font-size:17px}.hero{padding-top:10px}.eyebrow{margin-bottom:16px}}
-@media(prefers-color-scheme:dark){:root{color-scheme:dark;--paper:#101c25;--white:#172834;--ink:#f2f7fa;--muted:#b6c9d2;--accent:#83e1cd;--strong:#bbf4e8;--soft:#193e40;--line:#3c525f}.wordmark img,.demo-top img{filter:invert(1)}mark.active{background:#6c384b}.change b{color:#a8e5ba}.change del{color:#ffb2ba}.dot{background:#97c5a0;box-shadow:none}}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--paper:#101c25;--white:#172834;--ink:#f2f7fa;--muted:#b6c9d2;--accent:#83e1cd;--strong:#bbf4e8;--soft:#193e40;--line:#3c525f}.wordmark img,.demo-top img{filter:invert(1)}mark.active{background:#6c384b}.change b{color:#a8e5ba}.change del{color:#ffb2ba}}
 /* A dark ink ground frames the interactive sheet. */
 body:has(.hero) {
   background: #0c2331;
