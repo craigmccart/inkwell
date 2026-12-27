@@ -68,4 +68,20 @@ describe('dashboard consent startup gate', () => {
     expect((document.getElementById('dashboard-shell') as HTMLElement).hidden).toBe(false);
     await vi.waitFor(() => expect(documentMocks.getDocumentsMetadata).toHaveBeenCalled());
   });
+
+  it('stops an oversized backup before download and explains how to keep the documents', async () => {
+    await setup(true);
+    // Simulate the encoded size without allocating 50 MiB in the test browser.
+    vi.spyOn(Blob.prototype, 'size', 'get').mockReturnValue(50 * 1024 * 1024 + 1);
+    const download = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    try {
+      document.getElementById('btn-backup')!.click();
+      const status = document.getElementById('backup-status')!;
+      await vi.waitFor(() => expect(status.textContent).toContain('50 MiB'));
+      expect(status.textContent).toContain('export your documents individually');
+      expect(download).not.toHaveBeenCalled();
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
 });

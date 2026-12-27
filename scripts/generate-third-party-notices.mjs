@@ -4,7 +4,14 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const lock = JSON.parse(await readFile(path.join(root, 'package-lock.json'), 'utf8'));
+
+// Git can check these files out as CRLF on Windows. Keep the notices portable.
+async function licenceText(file) {
+  return (await readFile(path.join(root, file), 'utf8')).replaceAll('\r\n', '\n').trim();
+}
+
 const sections = [
+  `INKWELL LICENCE\n\n${await licenceText('LICENSE')}`,
   'INKWELL THIRD-PARTY NOTICES',
   'Generated from the locked, installed production dependency tree, bundled WXT runtime helpers and font licences.\nIncludes transitive package notices conservatively, even when a browser build tree-shakes their code.\nOptional native canvas packages are excluded: PDF.js disables canvas in its browser export.\nDevelopment-only tools are not included. Regenerate after changing dependencies.\nOriginal licence wording is reproduced below, including its original spelling and punctuation.',
 ];
@@ -17,7 +24,26 @@ async function notices(directory, relative = '') {
     if (item.isDirectory()) found.push(...await notices(path.join(directory, item.name), name));
     else if (/^(?:licen[cs]e|notice|copying)(?:[._-]|$)/i.test(item.name)) found.push(name);
   }
-  return found.sort();
+  return found.map(name => name.replaceAll('\\', '/')).sort();
+}
+
+// PDF.js embeds core-js directly, so it has no separate lockfile entry. Preserve
+// the Mozilla header even when the extension minifier removes it from pdf.mjs.
+async function pdfRuntimeNotices(directory) {
+  const version = '3.51.0';
+  const source = `https://github.com/zloirock/core-js/blob/v${version}/LICENSE`;
+  const headers = new Set();
+  for (const file of ['pdf.mjs', 'pdf.worker.min.mjs']) {
+    const code = await readFile(path.join(directory, 'legacy/build', file), 'utf8');
+    const header = code.match(/^\/\*\*\s*\* @licstart[\s\S]*?@licend[\s\S]*?\*\//)?.[0];
+    if (!header || !code.includes(source)) {
+      throw new Error(`Review PDF.js and the bundled core-js licence in ${file} before distribution.`);
+    }
+    headers.add(header.replaceAll('\r\n', '\n'));
+  }
+  sections.push(`PDF.js legacy browser build and worker\n\n${[...headers].join('\n\n')}`);
+  const licence = await licenceText(`public/core-js-${version}-LICENSE.txt`);
+  sections.push(`core-js ${version} (bundled with PDF.js)\nSource: ${source}\n\n${licence}`);
 }
 
 let count = 0;
@@ -33,7 +59,8 @@ for (const [location, entry] of Object.entries(lock.packages).sort(([a], [b]) =>
   const upstreamWxtLicence = files.length === 0 && runtimeHelpers.has(location);
   if (files.length === 0 && !upstreamWxtLicence) throw new Error(`Missing licence text for ${manifest.name}; investigate before distribution.`);
   sections.push(`${manifest.name} ${manifest.version}\nDeclared licence: ${manifest.license ?? 'See licence text'}\nSource: ${typeof manifest.repository === 'string' ? manifest.repository : manifest.repository?.url ?? manifest.homepage ?? location}`);
-  for (const file of files) sections.push(`${manifest.name}/${file.replaceAll('\\', '/')}\n\n${(await readFile(path.join(directory, file), 'utf8')).trim()}`);
+  for (const file of files) sections.push(`${manifest.name}/${file}\n\n${(await readFile(path.join(directory, file), 'utf8')).trim()}`);
+  if (manifest.name === 'pdfjs-dist') await pdfRuntimeNotices(directory);
   if (upstreamWxtLicence) sections.push(`Source: https://github.com/wxt-dev/wxt/blob/1e841ebad74e5fd888f76c679aa61941c1ec982f/LICENSE\n\n${(await readFile(path.join(root, 'public/WXT-LICENSE.txt'), 'utf8')).trim()}`);
   count++;
 }

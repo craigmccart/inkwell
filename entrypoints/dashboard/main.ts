@@ -4,7 +4,7 @@ import { initLinkDialog } from '../../lib/editor/linkDialog';
 import { DocumentSidebar } from '../../lib/editor/documentSidebar';
 import { initSelectionRewrite } from '../../lib/editor/selectionRewrite';
 import { CHECK_PORT, type AssistanceAction, type PortResponse } from '../../lib/messaging/protocol';
-import { downloadBackup, restoreBackup } from '../../lib/storage/backup';
+import { BackupSizeError, downloadBackup, restoreBackup } from '../../lib/storage/backup';
 import { useDocumentWriter, DocumentConflictError, type DocumentUpdates } from '../../lib/storage/documents';
 import type { WritingGoals } from '../../lib/settings/schema';
 import '../../brand-theme.css';
@@ -2062,7 +2062,15 @@ function initRichEditor(): void {
   }));
   for(const key of ['audience','purpose','formality'] as const)document.getElementById('goal-'+key)?.addEventListener('change',e=>{documentGoals={...documentGoals,[key]:(e.target as HTMLSelectElement).value};invalidateAssistance();triggerAutoSave();triggerChecker();});
   on('btn-rewrite',()=>{void requestAssistance((document.getElementById('rewrite-action') as HTMLSelectElement).value as AssistanceAction);});on('btn-tone',()=>{void requestAssistance('tone');});on('btn-cancel-assistance',invalidateAssistance);
-  on('btn-backup',()=>{void downloadBackup().catch(()=>document.getElementById('backup-status')!.textContent='Could not create the backup. Try again.');});
+  on('btn-backup', () => {
+    const status = document.getElementById('backup-status')!;
+    status.textContent = '';
+    void downloadBackup().catch(error => {
+      status.textContent = error instanceof BackupSizeError
+        ? error.message
+        : 'Could not create the backup. Try again.';
+    });
+  });
   on('btn-restore-backup',()=>document.getElementById('backup-file')?.click());
   document.getElementById('backup-file')?.addEventListener('change',async e=>{const input=e.target as HTMLInputElement;const file=input.files?.[0];if(!file)return;const status=document.getElementById('backup-status')!;try{const count=await restoreBackup(file);status.textContent=`Restored ${count} documents as new copies. Your checking mode was preserved.`;await renderDocLists();}catch(error){status.textContent=error instanceof Error?error.message:'Could not restore.';}input.value='';});
   on('btn-recover-drafts',()=>{void recoverDrafts();});

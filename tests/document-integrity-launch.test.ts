@@ -28,6 +28,20 @@ it('rejects mismatched conflict edits without writes, then preserves formatted r
  expect((await getDocument(original.id))?.content).toBe('latest');expect(set).toHaveBeenCalledTimes(1);
 });
 it('keeps historical large plain documents readable',async()=>{const doc=await createDocument('Long','x'.repeat(400001));expect((await getDocument(doc.id))?.content.length).toBe(400001);});
+it('accepts a backup at 50 MiB and rejects anything larger before reading or writing', async () => {
+  const backup = await collectBackup();
+  const file = new File([JSON.stringify(backup)], 'backup.json');
+  const text = vi.spyOn(file, 'text');
+  const limit = 50 * 1024 * 1024;
+  const size = vi.spyOn(file, 'size', 'get').mockReturnValue(limit + 1);
+  await expect(restoreBackup(file)).rejects.toThrow('50 MiB');
+  expect(text).not.toHaveBeenCalled();
+  expect(set).not.toHaveBeenCalled();
+  expect(state.saved).not.toHaveBeenCalled();
+  size.mockReturnValue(limit);
+  await expect(restoreBackup(file)).resolves.toBe(0);
+  expect(text).toHaveBeenCalledOnce();
+});
 it('prevalidates the entire backup and preserves current routing and disabled sites',async()=>{
  const doc=await createDocument('Draft','hello');const preferences={...DEFAULT_SETTINGS,disabledSites:['imported.example'],cloudAllowedSites:['bad.example']};
  const file=(documents:any[])=>({size:100,text:async()=>JSON.stringify({format:'inkwell-backup',version:1,documents,preferences})}) as File;

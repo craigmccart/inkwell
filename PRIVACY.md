@@ -1,6 +1,6 @@
 # Inkwell privacy notice
 
-Applies to the 0.3.0 beta candidate. Updated 17 December 2026.
+Applies to the 0.3.0 beta. Updated 27 December 2026.
 
 ## What is checked
 
@@ -14,7 +14,11 @@ Offline mode uses bundled dictionaries and rules. In optional AI mode, Inkwell c
 
 The browser profile holds settings, site exclusions, personal dictionary entries, documents, trash, recovery copies and unsaved edit journals. Checked text can remain in memory during a session. Inkwell has no account, analytics service or advertising. It does not create a document from every web field.
 
-Pause for 15 minutes, disable a site or turn checking off from the toolbar. Switch to offline mode to stop model checks. Permanently delete unwanted documents from Trash. Export a backup before removing the extension. Removing it can erase local settings and documents. Exports, backups and copies in a user-selected folder remain separate. A folder may be synchronised by other software.
+Pause for 15 minutes, disable a site or turn checking off from the toolbar. Switch to offline mode to stop model checks.
+
+Deleting a document from Trash removes the current copy. Earlier versions saved during upgrades and unsaved drafts can remain in browser storage and appear in later backups. Treat backup files as private.
+
+Export a backup before removing the extension. Removing it can erase local settings and documents. Exports, backups and copies in a user-selected folder remain separate. A folder may be synchronised by other software.
 
 Updating from older versions removes Inkwell’s saved provider credentials locally. It cannot revoke keys with their issuers or remove copies held elsewhere.
 

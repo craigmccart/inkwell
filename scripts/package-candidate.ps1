@@ -20,7 +20,7 @@ try {
     $manifest = Get-Content -LiteralPath (Join-Path $build 'manifest.json') -Raw | ConvertFrom-Json
     if ($manifest.version -ne $version) { throw "Version mismatch for $browser" }
     if (-not (Test-Path -LiteralPath (Join-Path $build 'THIRD_PARTY_NOTICES.txt'))) { throw 'Distributable notices missing' }
-    $archive = Join-Path $candidate "inkwell-$version-$browser-candidate.zip"
+    $archive = Join-Path $candidate "inkwell-$version-$browser-beta.zip"
     Compress-Archive -Path (Join-Path $build '*') -DestinationPath $archive -CompressionLevel Optimal
     $extracted = Join-Path $candidate "$browser-extracted"
     Expand-Archive -LiteralPath $archive -DestinationPath $extracted
