@@ -51,6 +51,9 @@ export class UnderlineLayer {
         next.set(key, segment);
         Object.assign(segment.anchor, rect);
         const seg = segment.button;
+        // A wrapped word is still one suggestion. Keep every visible piece
+        // clickable without repeating the same tab stop on every line.
+        seg.tabIndex = index === 0 ? 0 : -1;
         seg.style.left = `${rect.left}px`;
         seg.style.top = `${rect.top + rect.height - UNDERLINE_HEIGHT}px`;
         seg.style.width = `${rect.width}px`;
@@ -76,6 +79,7 @@ export class UnderlineLayer {
     button.type = 'button';
     button.className = 'ink-seg';
     button.setAttribute('aria-label', `${TYPE_LABELS[type]} suggestion. Activate to review.`);
+    button.setAttribute('aria-haspopup', 'dialog');
     const anchor = { ...rect };
     // Preserve the editable's selection on pointer activation. Keyboard users
     // get the button's native Enter and Space activation through click.

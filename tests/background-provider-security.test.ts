@@ -176,6 +176,10 @@ describe('background provider security', () => {
     });
     const runtime = await setupBackground(true);
     const testPort = makePort();
+    const readMetadata = vi.fn(() => 'https://writer.example');
+    Object.defineProperty(testPort.port.sender!, 'origin', { get: readMetadata });
+    Object.defineProperty(testPort.port.sender!, 'url', { get: readMetadata });
+    Object.defineProperty(testPort.port.sender!.tab!, 'url', { get: readMetadata });
     runtime.connect(testPort.port);
     testPort.emit({ t: 'check', requestId: 'request-consent', chunkHash: 'hash', text: 'Private text.' });
 
@@ -186,6 +190,7 @@ describe('background provider security', () => {
       hint: expect.stringMatching(/privacy|consent|disclosure/i),
     }));
     expect(serviceMocks.enqueue).not.toHaveBeenCalled();
+    expect(readMetadata).not.toHaveBeenCalled();
   });
 
   it('honours the disabled-site list even when the cloud site was previously enabled', async () => {
@@ -335,7 +340,7 @@ describe('background provider security', () => {
   });
 
   it('never lists models for a remote configuration', async () => {
-    storeMocks.loadSettings.mockResolvedValue({...DEFAULT_SETTINGS, checkingMode:'ai-assisted', dataConsentVersion:1,
+    storeMocks.loadSettings.mockResolvedValue({...DEFAULT_SETTINGS, checkingMode:'ai-assisted', dataConsentVersion: CURRENT_DATA_CONSENT_VERSION,
       provider:{kind:'ollama',baseUrl:'https://example.com',model:'example'}});
     const runtime = await setupBackground(true);
     await expect(runtime.send({t:'listModels'})).resolves.toMatchObject({ok:false,code:'bad_response'});

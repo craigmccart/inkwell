@@ -13,6 +13,7 @@ import { getProvider } from '../lib/providers/registry';
 import { ProviderError } from '../lib/providers/types';
 import {
   CURRENT_DATA_CONSENT_VERSION,
+  DEFAULT_SETTINGS,
 } from '../lib/settings/schema';
 import {
   validateProviderEndpoint,
@@ -142,9 +143,8 @@ function senderTopLevelHost(sender: chrome.runtime.MessageSender | undefined): s
 interface ProviderAccessContext {
   /** Port callers must prove which page is asking to process its text. */
   enforceSiteBoundary?: boolean;
-  clientOrigin?: string;
-  /** Site policy follows the top-level tab shown in the popup, not a child frame. */
-  siteHost?: string | null;
+  /** Defer reading Chrome's URL metadata until the user has opted in. */
+  sender?: chrome.runtime.MessageSender;
   allowOffline?: boolean;
 }
 
@@ -167,8 +167,9 @@ async function loadAuthorisedProvider(context: ProviderAccessContext = {}) {
   if (context.enforceSiteBoundary) {
     let origin: URL;
     try {
-      if (!context.clientOrigin) throw new Error('Missing origin');
-      origin = new URL(context.clientOrigin);
+      const clientOrigin = senderOrigin(context.sender);
+      if (!clientOrigin) throw new Error('Missing origin');
+      origin = new URL(clientOrigin);
     } catch {
       return {
         ok: false as const,
@@ -181,7 +182,7 @@ async function loadAuthorisedProvider(context: ProviderAccessContext = {}) {
     }
 
     if (origin.protocol === 'http:' || origin.protocol === 'https:') {
-      const host = canonicaliseSiteHost(context.siteHost ?? '');
+      const host = senderTopLevelHost(context.sender);
       if (!host) {
         return {
           ok: false as const,
@@ -280,12 +281,7 @@ export default defineBackground(() => {
   let clientSequence = 0;
   chrome.runtime.onConnect.addListener((port) => {
     if (port.name !== CHECK_PORT) return;
-    const client: CheckClient = {
-      id: `${port.sender?.tab?.id ?? 'extension'}:${port.sender?.frameId ?? 0}:${++clientSequence}`,
-      origin: senderOrigin(port.sender),
-      workspace: port.sender?.url === `chrome-extension://${chrome.runtime.id}/dashboard.html`,
-    };
-    const siteHost = senderTopLevelHost(port.sender);
+    const clientId = `${port.sender?.tab?.id ?? 'extension'}:${port.sender?.frameId ?? 0}:${++clientSequence}`;
     if (port.sender?.tab?.id != null) {
       void clearFrameState(port.sender.tab.id, port.sender.frameId ?? 0);
     }
@@ -296,12 +292,12 @@ export default defineBackground(() => {
         void storageBoundaryReady.then(async () => {
           // A cancel or disconnect may have arrived while storage was locking.
           if (!requestIds.has(msg.requestId)) return;
-          const access = await loadAuthorisedProvider({
+          const context = {
             enforceSiteBoundary: true,
-            clientOrigin: client.origin,
-            siteHost,
+            sender: port.sender,
             allowOffline: msg.t === 'check',
-          });
+          };
+          const access = await loadAuthorisedProvider(context);
           // Permission checks are asynchronous, so cancellation must be checked again.
           if (!requestIds.has(msg.requestId)) return;
           if (!access.ok) {
@@ -318,6 +314,11 @@ export default defineBackground(() => {
             }
             return;
           }
+          const client: CheckClient = {
+            id: clientId,
+            origin: senderOrigin(context.sender),
+            workspace: context.sender?.url === `chrome-extension://${chrome.runtime.id}/dashboard.html`,
+          };
           service.enqueue(client, msg.requestId, msg.t === 'check' ? msg.chunkHash : '', msg.t === 'check' ? msg.text : msg.source + (msg.context ?? ''), (resp) => {
             if (resp.t !== 'result' || !resp.provisional) requestIds.delete(msg.requestId);
             try {
@@ -329,8 +330,7 @@ export default defineBackground(() => {
             offlineOnly: 'offlineOnly' in access && access.offlineOnly,
             goals: msg.goals, assistance: msg.t === 'assist' ? msg : undefined,
             authorise: async () => {
-              const fresh = await loadAuthorisedProvider({ enforceSiteBoundary: true, clientOrigin: client.origin,
-                siteHost, allowOffline: msg.t === 'check' });
+              const fresh = await loadAuthorisedProvider(context);
               if (!fresh.ok) throw new ProviderError(fresh.result.code, fresh.result.hint);
               return { settings: fresh.settings, offlineOnly: 'offlineOnly' in fresh && fresh.offlineOnly };
             } });
@@ -349,13 +349,13 @@ export default defineBackground(() => {
         });
       } else if (msg.t === 'cancel') {
         for (const id of msg.requestIds) requestIds.delete(id);
-        service.cancel(client.id, msg.requestIds);
+        service.cancel(clientId, msg.requestIds);
       }
       // 'ping' needs no handler — receiving it already resets the idle timer.
     });
     port.onDisconnect.addListener(() => {
       requestIds.clear();
-      service.cancelClient(client.id);
+      service.cancelClient(clientId);
     });
   });
 
@@ -371,10 +371,13 @@ export default defineBackground(() => {
 
   const storageEvents = (chrome.storage as Partial<typeof chrome.storage>).onChanged;
   if (storageEvents) {
-    watchSettings((settings) => {
+    watchSettings((settings, previousConsent) => {
       service.cancelAll();
+      const consented = settings.dataConsentVersion >= CURRENT_DATA_CONSENT_VERSION;
+      // No tab enumeration for setup edits. A reset must still stop existing watchers.
+      if (!consented && previousConsent < CURRENT_DATA_CONSENT_VERSION) return;
       void chrome.tabs.query({}).then((tabs) => {
-        const message: ContentBroadcast = { t: 'contentSettingsChanged', settings };
+        const message: ContentBroadcast = { t: 'contentSettingsChanged', settings: consented ? settings : DEFAULT_SETTINGS };
         for (const tab of tabs) {
           if (tab.id == null || typeof chrome.tabs.sendMessage !== 'function') continue;
           void chrome.tabs.sendMessage(tab.id, message).catch(() => {
@@ -388,8 +391,11 @@ export default defineBackground(() => {
   createRouter({
     getTabState: async () => {
       await storageBoundaryReady;
-      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       const settings = await loadSettings();
+      if (settings.dataConsentVersion < CURRENT_DATA_CONSENT_VERSION) {
+        return { enabled: false, host: null, siteDisabled: false, issueCount: 0, checkPhase: 'idle' as const };
+      }
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       // Use the same web-only rule as content checking. A browser settings
       // page or our own extension ID is never a site the user can disable.
       const host = senderTopLevelHost({tab});
@@ -408,14 +414,21 @@ export default defineBackground(() => {
 
     getContentSettings: async (_req, sender) => {
       await storageBoundaryReady;
+      const settings = await loadSettings();
+      if (settings.dataConsentVersion < CURRENT_DATA_CONSENT_VERSION) {
+        return { settings: DEFAULT_SETTINGS, siteHost: null };
+      }
       return {
-        settings: await loadSettings(),
+        settings,
         siteHost: senderTopLevelHost(sender),
       };
     },
 
     addPersonalDictionaryWord: async (req) => {
       await storageBoundaryReady;
+      if ((await loadSettings()).dataConsentVersion < CURRENT_DATA_CONSENT_VERSION) {
+        return { ok: true as const, added: false };
+      }
       const added = await addPersonalDictionaryWord(req.word);
       return { ok: true as const, added };
     },

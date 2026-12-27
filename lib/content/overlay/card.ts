@@ -30,7 +30,7 @@ export class SuggestionCard {
     if (!path.includes(this.card)) this.hide();
   };
   private onWindowKeyDown = (e: KeyboardEvent) => {
-    if (!this.card) return;
+    if (!this.card || e.defaultPrevented || e.isComposing || e.ctrlKey || e.altKey || e.metaKey) return;
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();

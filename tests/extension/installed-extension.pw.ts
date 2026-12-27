@@ -339,8 +339,11 @@ test('the installed extension checks and fixes common web editor types', async (
       await expect(popup.locator('#issue-line')).toContainText('privacy setup');
       await popup.close();
 
-      const options = await context!.newPage();
-      await options.goto(`chrome-extension://${id}/options.html`);
+      // The install handler opens Settings. A second navigation to the same
+      // URL can race it in Edge. Verify the actual first-run tab instead.
+      const firstRunPage = () => context!.pages().find(p => p.url() === `chrome-extension://${id}/options.html`);
+      await expect.poll(() => Boolean(firstRunPage()), { timeout: 10_000 }).toBe(true);
+      const options = firstRunPage()!;
       await expect(options.locator('#data-consent')).not.toBeChecked();
       await options.locator('#checking-mode').selectOption('ai-assisted');
       await options.locator('#base-url').fill(fixtureUrl);

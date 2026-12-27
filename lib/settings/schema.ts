@@ -5,7 +5,9 @@ export type ProviderKind = 'ollama';
 export const PROVIDER_LABELS = { ollama: 'Ollama (local)' };
 export const DEFAULT_BASE_URLS = { ollama: 'http://localhost:11434' };
 export const DEFAULT_MODELS = { ollama: 'qwen2.5:7b-instruct' };
-export const CURRENT_DATA_CONSENT_VERSION = 1;
+// Version 2 explains how site URLs, messages and local model requests are used.
+// Keep prior consent on disk so an upgrade can offer a backup before opt-in.
+export const CURRENT_DATA_CONSENT_VERSION = 2;
 export const DIALECTS = ['en-GB', 'en-US', 'en-CA', 'en-AU', 'en-IN'] as const;
 
 export const writingGoalsSchema = z.object({

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHECK_PORT } from '../lib/messaging/protocol';
-import { DEFAULT_SETTINGS } from '../lib/settings/schema';
+import { CURRENT_DATA_CONSENT_VERSION, DEFAULT_SETTINGS } from '../lib/settings/schema';
 
 const serviceMocks = vi.hoisted(() => ({
   enqueue: vi.fn(),
@@ -22,7 +22,9 @@ interface Harness {
   send(message: unknown, sender?: chrome.runtime.MessageSender): Promise<unknown>;
 }
 
-async function setupBackground(storageBoundaryFails = false, storedSettings?: unknown): Promise<Harness> {
+async function setupBackground(storageBoundaryFails = false, storedSettings: unknown = {
+  ...DEFAULT_SETTINGS, dataConsentVersion: CURRENT_DATA_CONSENT_VERSION,
+}): Promise<Harness> {
   let backgroundMain: (() => void) | undefined;
   let onConnect: ((port: chrome.runtime.Port) => void) | undefined;
   let onMessage:
@@ -99,6 +101,19 @@ describe('background page state', () => {
     vi.clearAllMocks();
   });
 
+  it.each([0, 1])('skips URL access and keeps private preferences in trusted contexts for consent v%s', async dataConsentVersion => {
+    const runtime = await setupBackground(false, {
+      ...DEFAULT_SETTINGS, dataConsentVersion, disabledSites: ['private.example'], personalDictionary: ['Private'],
+    });
+    const readUrl = vi.fn(() => 'https://private.example/path');
+    const sender = { tab: { id: 7, get url() { return readUrl(); } } } as chrome.runtime.MessageSender;
+    expect(await runtime.send({ t: 'getContentSettings' }, sender)).toEqual({ siteHost: null, settings: DEFAULT_SETTINGS });
+    expect(await runtime.send({ t: 'getTabState' })).toMatchObject({ enabled: false, host: null });
+    expect(await runtime.send({ t: 'addPersonalDictionaryWord', word: 'Private' })).toMatchObject({ added: false });
+    expect(readUrl).not.toHaveBeenCalled();
+    expect(chrome.tabs.query).not.toHaveBeenCalled();
+  });
+
   it.each(['chrome://settings/', 'edge://extensions/', 'chrome-extension://inkwell-test/options.html', 'file:///draft.txt'])(
     'does not expose a site toggle for %s', async url => {
       const runtime = await setupBackground();
@@ -165,7 +180,7 @@ describe('background page state', () => {
   it('keeps offline checking enabled when remote site consent is absent', async () => {
     const runtime = await setupBackground(false, {
       ...DEFAULT_SETTINGS,
-      dataConsentVersion: 1,
+      dataConsentVersion: CURRENT_DATA_CONSENT_VERSION,
       provider: { ...DEFAULT_SETTINGS.provider, kind: 'openai' },
       cloudAllowedSites: [],
     });

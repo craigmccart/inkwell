@@ -111,9 +111,10 @@ export async function clearPersonalDictionary(): Promise<void> {
   await write;
 }
 
-export function watchSettings(cb: (settings: Settings) => void): void {
+export function watchSettings(cb: (settings: Settings, previousConsent: number) => void): void {
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local' || !changes[SETTINGS_KEY]) return;
-    cb(migrateSettings(changes[SETTINGS_KEY].newValue));
+    const change = changes[SETTINGS_KEY];
+    cb(migrateSettings(change.newValue), change.oldValue?.dataConsentVersion ?? 0);
   });
 }

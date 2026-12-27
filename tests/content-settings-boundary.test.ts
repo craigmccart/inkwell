@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_SETTINGS } from '../lib/settings/schema';
+import { CURRENT_DATA_CONSENT_VERSION, DEFAULT_SETTINGS } from '../lib/settings/schema';
 
 const mocks = vi.hoisted(() => ({
   startWatcher: vi.fn(),
@@ -34,7 +34,7 @@ describe('content-script settings boundary', () => {
     });
     mocks.loadSettings.mockResolvedValue(DEFAULT_SETTINGS);
     mocks.sendTyped.mockResolvedValue({
-      settings: { ...DEFAULT_SETTINGS, dataConsentVersion: 1 },
+      settings: { ...DEFAULT_SETTINGS, dataConsentVersion: CURRENT_DATA_CONSENT_VERSION },
       siteHost: 'top.example',
     });
   });
@@ -84,7 +84,7 @@ describe('content-script settings boundary', () => {
 
     onRuntimeMessage?.({
       t: 'contentSettingsChanged',
-      settings: { ...DEFAULT_SETTINGS, dataConsentVersion: 1, strictness: 'picky' },
+      settings: { ...DEFAULT_SETTINGS, dataConsentVersion: CURRENT_DATA_CONSENT_VERSION, strictness: 'picky' },
     });
     expect(mocks.settingsChanged).toHaveBeenCalledTimes(1);
 
@@ -92,7 +92,7 @@ describe('content-script settings boundary', () => {
       t: 'contentSettingsChanged',
       settings: {
         ...DEFAULT_SETTINGS,
-        dataConsentVersion: 1,
+        dataConsentVersion: CURRENT_DATA_CONSENT_VERSION,
         provider: { ...DEFAULT_SETTINGS.provider, kind: 'openai' },
         cloudAllowedSites: [],
       },
@@ -103,7 +103,7 @@ describe('content-script settings boundary', () => {
       t: 'contentSettingsChanged',
       settings: {
         ...DEFAULT_SETTINGS,
-        dataConsentVersion: 1,
+        dataConsentVersion: CURRENT_DATA_CONSENT_VERSION,
         provider: { ...DEFAULT_SETTINGS.provider, kind: 'openai' },
         cloudAllowedSites: ['top.example'],
       },
@@ -114,7 +114,7 @@ describe('content-script settings boundary', () => {
       t: 'contentSettingsChanged',
       settings: {
         ...DEFAULT_SETTINGS,
-        dataConsentVersion: 1,
+        dataConsentVersion: CURRENT_DATA_CONSENT_VERSION,
         provider: {
           kind: 'openai-compat',
           baseUrl: 'https://models.example.test/v1',
@@ -124,6 +124,35 @@ describe('content-script settings boundary', () => {
       },
     });
     expect(mocks.stop).not.toHaveBeenCalled();
+  });
+
+  it('requests the hostname after opt-in on an existing page and ignores late replies after reset', async () => {
+    let main!: () => void;
+    let receive!: (message: unknown) => void;
+    (globalThis as unknown as { defineContentScript: (config: { main: () => void }) => unknown })
+      .defineContentScript = config => { main = config.main; return config; };
+    globalThis.chrome = {
+      runtime: { onMessage: { addListener: vi.fn(listener => { receive = listener; }) } },
+    } as unknown as typeof chrome;
+    const consented = { ...DEFAULT_SETTINGS, dataConsentVersion: CURRENT_DATA_CONSENT_VERSION };
+    const broadcast = (settings: typeof consented) => receive({ t: 'contentSettingsChanged', settings });
+    mocks.sendTyped.mockResolvedValueOnce({ settings: DEFAULT_SETTINGS, siteHost: null });
+    await import('../entrypoints/content');
+    main();
+    await Promise.resolve();
+    expect(mocks.startWatcher).not.toHaveBeenCalled();
+    broadcast(consented);
+    await vi.waitFor(() => expect(mocks.startWatcher).toHaveBeenCalledOnce());
+    expect(mocks.sendTyped).toHaveBeenCalledTimes(2);
+    broadcast(DEFAULT_SETTINGS);
+    expect(mocks.stop).toHaveBeenCalledOnce();
+    const late = Promise.withResolvers<unknown>();
+    mocks.sendTyped.mockReturnValueOnce(late.promise);
+    broadcast(consented);
+    broadcast(DEFAULT_SETTINGS);
+    late.resolve({ settings: consented, siteHost: 'top.example' });
+    await late.promise;
+    expect(mocks.startWatcher).toHaveBeenCalledOnce();
   });
 
   it('keeps checking off when a stored block entry is an equivalent FQDN spelling', async () => {
@@ -141,7 +170,7 @@ describe('content-script settings boundary', () => {
     mocks.sendTyped.mockResolvedValue({
       settings: {
         ...DEFAULT_SETTINGS,
-        dataConsentVersion: 1,
+        dataConsentVersion: CURRENT_DATA_CONSENT_VERSION,
         disabledSites: ['TOP.EXAMPLE.'],
       },
       siteHost: 'top.example',

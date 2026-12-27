@@ -68,8 +68,13 @@ export class OverlayStatus {
       this.message = message;
       layer.hidden = false;
       layer.dataset.state = update.state;
-      layer.setAttribute('role', update.state === 'error' ? 'alert' : 'status');
+      // Update the already-mounted live region, never a hidden element
+      // appearing with its text already set. Keep the interactive badge
+      // outside it so the count is announced once.
+      this.host.announcement.setAttribute('role', update.state === 'error' ? 'alert' : 'status');
+      this.host.announcement.textContent = message;
       const label = layer.querySelector('span') ?? document.createElement('span');
+      label.setAttribute('aria-hidden', 'true');
       label.textContent = message;
       if (!label.isConnected) layer.prepend(label);
       const existingButton = layer.querySelector('button');
@@ -103,7 +108,8 @@ export class OverlayStatus {
     layer.textContent = '';
     this.message = '';
     delete layer.dataset.state;
-    layer.setAttribute('role', 'status');
+    this.host.announcement.textContent = '';
+    this.host.announcement.setAttribute('role', 'status');
   }
 
   reposition(anchor?: Rect): void {
@@ -138,8 +144,12 @@ export class OverlayStatus {
       layer.style.top = `${top}px`;
       return;
     }
-    // No safe gap. Keep the live announcement and keyboard review available.
+    // No safe gap. The marked words remain native review buttons. Never
+    // leave focus stranded on the clipped launcher when the field moves.
     layer.dataset.noSpace = 'true';
-    if (review) review.tabIndex = -1;
+    if (review) {
+      if (this.host.root.activeElement === review) this.returnToField?.();
+      review.tabIndex = -1;
+    }
   }
 }

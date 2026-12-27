@@ -2,9 +2,10 @@ import { defineConfig } from 'wxt';
 
 export default defineConfig({
   manifest: {
-    name: 'Inkwell',
+    name: 'Inkwell – Offline English Proofreader',
+    short_name: 'Inkwell',
     description:
-      'Offline spelling checks, My Inkwell documents and optional local AI review with Ollama.',
+      'Check English spelling and grammar offline as you type. Review longer drafts in My Inkwell or add local AI with Ollama.',
     // PDF export uses Chromium's page margin boxes for a footer on every page.
     minimum_chrome_version: '131',
     // unlimitedStorage lifts chrome.storage.local off its 10 MB cap, which an

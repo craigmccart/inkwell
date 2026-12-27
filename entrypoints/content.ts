@@ -72,21 +72,18 @@ export default defineContentScript({
       }
     };
 
-    chrome.runtime.onMessage.addListener((message: ContentBroadcast) => {
-      if (message?.t !== 'contentSettingsChanged') return;
-      stopAssistance?.(); stopAssistance = null;
-      settings = message.settings;
-      watcher?.settingsChanged();
-      evaluate();
-    });
-
-    void sendTyped({ t: 'getContentSettings' })
-      .then((response) => {
+    let revision = 0;
+    const refreshSite = async (): Promise<void> => {
+      const requestedAt = revision;
+      try {
+        const response = await sendTyped({ t: 'getContentSettings' });
+        if (revision !== requestedAt) return;
+        if (!response?.settings) throw new Error('Missing content settings');
         settings = response.settings;
         siteHost = response.siteHost;
         evaluate();
-      })
-      .catch(() => {
+      } catch {
+        if (revision !== requestedAt) return;
         // Fail closed if the trusted settings boundary is unavailable. Running
         // with defaults could silently enable checking on a disabled site.
         reportState({
@@ -95,6 +92,24 @@ export default defineContentScript({
           code: 'network',
           hint: 'Inkwell could not load its settings. Reload the page and try again.',
         });
-      });
+      }
+    };
+
+    chrome.runtime.onMessage.addListener((message: ContentBroadcast) => {
+      if (message?.t !== 'contentSettingsChanged') return;
+      ++revision;
+      stopAssistance?.(); stopAssistance = null;
+      settings = message.settings;
+      const consented = settings.dataConsentVersion >= CURRENT_DATA_CONSENT_VERSION;
+      if (!consented) siteHost = null;
+      const active = watcher;
+      evaluate();
+      if (watcher && watcher === active) watcher.settingsChanged();
+      // Tabs loaded before setup have no hostname. Resolve it only after
+      // opt-in, using the background's trusted top-level tab even in frames.
+      if (consented && siteHost === null) void refreshSite();
+    });
+
+    void refreshSite();
   },
 });

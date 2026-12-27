@@ -16,9 +16,11 @@ describe('overlay check status announcements', () => {
   it('provides one polite atomic live region inside the closed overlay', () => {
     const host = getOverlayHost();
 
-    expect(host.statusLayer.getAttribute('role')).toBe('status');
-    expect(host.statusLayer.getAttribute('aria-live')).toBe('polite');
-    expect(host.statusLayer.getAttribute('aria-atomic')).toBe('true');
+    expect(host.announcement.getAttribute('role')).toBe('status');
+    expect(host.announcement.getAttribute('aria-live')).toBe('polite');
+    expect(host.announcement.getAttribute('aria-atomic')).toBe('true');
+    expect(host.announcement.closest('[hidden]')).toBeNull();
+    expect(host.announcement.textContent).toBe('');
   });
 
   it('announces checking and completed suggestion counts', () => {
@@ -44,11 +46,15 @@ describe('overlay check status announcements', () => {
     const update = { state: 'checked' as const, issueCount: 2 };
     status.announce(update, { left: 40, top: 60, width: 240, height: 80 });
     const button = host.statusLayer.querySelector('button')!;
+    const content = host.announcement.firstChild;
+    expect(host.announcement.textContent).toBe('Check complete. 2 suggestions.');
+    expect(host.announcement.contains(button)).toBe(false);
     button.focus();
     button.click();
     expect(review).toHaveBeenCalledOnce();
     status.announce(update, { left: 40, top: 160, width: 240, height: 80 });
     expect(host.root.activeElement).toBe(button);
+    expect(host.announcement.firstChild).toBe(content);
     expect(host.statusLayer.style.top).toBe('246px');
     status.reposition({ left: 40, top: -200, width: 240, height: 80 });
     expect(host.statusLayer.hidden).toBe(true);
@@ -59,6 +65,9 @@ describe('overlay check status announcements', () => {
     status.announce({ state: 'checked', issueCount: 0 });
     expect(returnToField).toHaveBeenCalledOnce();
     expect(host.statusLayer.querySelector('button')).toBeNull();
+    status.clear();
+    expect(host.announcement.textContent).toBe('');
+    expect(host.announcement.closest('[hidden]')).toBeNull();
   });
 
   it('announces partial checks without claiming the text is clear', () => {
@@ -110,7 +119,7 @@ describe('overlay check status announcements', () => {
     );
 
     expect(host.statusLayer.hidden).toBe(false);
-    expect(host.statusLayer.getAttribute('role')).toBe('alert');
+    expect(host.announcement.getAttribute('role')).toBe('alert');
     expect(host.statusLayer.style.left).not.toBe('');
     expect(host.statusLayer.style.top).not.toBe('');
     expect(getComputedStyle(host.statusLayer).width).not.toBe('1px');

@@ -7,7 +7,7 @@ import {
 
 describe('privacy consent settings', () => {
   it('starts new installs with checking gated until the user accepts the disclosure', () => {
-    expect(CURRENT_DATA_CONSENT_VERSION).toBe(1);
+    expect(CURRENT_DATA_CONSENT_VERSION).toBe(2);
     expect(DEFAULT_SETTINGS.dataConsentVersion).toBe(0);
     expect(DEFAULT_SETTINGS).not.toHaveProperty('cloudAllowedSites');
   });
@@ -18,6 +18,7 @@ describe('privacy consent settings', () => {
       cloudAllowedSites: ['mail.example.test'],
     });
     expect(settings.dataConsentVersion).toBe(1);
+    expect(settings.dataConsentVersion).toBeLessThan(CURRENT_DATA_CONSENT_VERSION);
     expect(settings).not.toHaveProperty('cloudAllowedSites');
   });
 });

@@ -188,7 +188,7 @@ const OVERLAY_CSS = `
   border: 0;
   padding: 0;
 }
-.ink-status:is([data-state='checking'],[data-state='checked']) > span {
+.ink-announcement, .ink-status:is([data-state='checking'],[data-state='checked']) > span {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -229,8 +229,10 @@ export interface OverlayHost {
   segLayer: HTMLDivElement;
   /** Container for the suggestion card. */
   cardLayer: HTMLDivElement;
-  /** Screen-reader status updates for the active checker. */
+  /** Visible status and review button, placed by the active checker. */
   statusLayer: HTMLDivElement;
+  /** Persistent live region. The launcher is deliberately outside it. */
+  announcement: HTMLDivElement;
   /** Hidden measurement area (textarea mirror). */
   measureLayer: HTMLDivElement;
 }
@@ -247,13 +249,16 @@ export function mountOverlayFor(field: HTMLElement | null): void {
   const dialog = field?.parentElement?.closest<HTMLElement>('dialog[open], [role="dialog"]');
   const parent = dialog && !dialog.isContentEditable && dialog.getRootNode() === document
     ? dialog : document.documentElement;
-  if (hostEl.parentElement === parent) return;
-  const layer = root.querySelector<HTMLElement>('.ink-layer')!;
+  // This project's TypeScript DOM definitions predate showPopover({ source }).
+  const layer = root.querySelector<HTMLElement & { showPopover(options: { source: HTMLElement }): void }>('.ink-layer')!;
   layer.removeAttribute('popover');
-  parent.appendChild(hostEl);
-  if (parent === dialog && layer.isConnected && layer.showPopover) {
+  if (hostEl.parentElement !== parent) parent.appendChild(hostEl);
+  if (field && layer.isConnected && layer.showPopover) {
+    // In recent Chromium the source puts the native review buttons next in
+    // Tab order, even with a site control after the field. Older versions
+    // ignore the option. Manual mode leaves site popovers and Tab alone.
     layer.popover = 'manual';
-    layer.showPopover();
+    layer.showPopover({ source: field });
   }
 }
 
@@ -273,15 +278,17 @@ export function getOverlayHost(): OverlayHost {
   const cardLayer = document.createElement('div');
   const statusLayer = document.createElement('div');
   statusLayer.className = 'ink-status';
-  statusLayer.setAttribute('role', 'status');
-  statusLayer.setAttribute('aria-live', 'polite');
-  statusLayer.setAttribute('aria-atomic', 'true');
   statusLayer.hidden = true;
+  const announcement = document.createElement('div');
+  announcement.className = 'ink-announcement';
+  announcement.setAttribute('role', 'status');
+  announcement.setAttribute('aria-live', 'polite');
+  announcement.setAttribute('aria-atomic', 'true');
   const measureLayer = document.createElement('div');
-  layer.append(segLayer, cardLayer, statusLayer, measureLayer);
+  layer.append(segLayer, cardLayer, statusLayer, announcement, measureLayer);
   root.append(style, layer);
   document.documentElement.appendChild(hostEl);
-  singleton = { hostEl, root, segLayer, cardLayer, statusLayer, measureLayer };
+  singleton = { hostEl, root, segLayer, cardLayer, statusLayer, announcement, measureLayer };
   return singleton;
 }
 

@@ -22,21 +22,27 @@
           <div class="consent-ledger">
             <article>
               <h2>Offline by default</h2>
-              <p>Inkwell checks form text and documents in this browser after you type. You choose which changes to accept.</p>
+              <p>After you agree and save, Inkwell uses the tab URL locally to show the site name and apply site exclusions. It checks documents and form text you edit, including messages. Pause checks or exclude sites in the toolbar.</p>
             </article>
             <article>
               <h2>Optional local AI</h2>
-              <p>If enabled, passages go to Ollama on your computer for review and rewrites. Inkwell checks that cloud features are off first.</p>
+              <p>If enabled, Inkwell checks that cloud features are off, then sends passages automatically to Ollama on your computer. Rewrites can include selected text, nearby text and your writing goals.</p>
             </article>
           </div>
           <p class="consent-storage">
-            Documents and settings are stored locally in this browser profile. No account, no telemetry and no ads.
+            Documents and settings are stored locally in your browser profile. Inkwell does not encrypt them or your backups. No account, no telemetry and no ads.
           </p>
           <label class="consent-check" for="data-consent">
             <input type="checkbox" id="data-consent" aria-describedby="consent-state" />
-            <span>I agree to Inkwell checking my writing as described above.</span>
+            <span>I agree to Inkwell using site URLs and checking my writing as described above.</span>
           </label>
           <p id="consent-state" class="consent-state"></p>
+          <a class="privacy-link" href="https://craigmccart.github.io/inkwell/privacy.html" target="_blank" rel="noopener noreferrer">Full privacy notice (opens in a new tab)</a>
+          <div id="upgrade-backup" hidden>
+            <p id="upgrade-info">You can download a backup without agreeing. Keep it private. It includes drafts in the bin and recovery copies.</p>
+            <button type="button" id="download-existing-backup" class="btn-ghost" aria-describedby="upgrade-info">Download backup</button>
+            <p id="upgrade-backup-status" class="hint" role="status"></p>
+          </div>
         </details>
 
         <section class="section checking-settings">
