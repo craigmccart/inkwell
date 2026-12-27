@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="Try Inkwell, a private writing assistant with offline English proofreading and optional local AI.">
+  <meta name="description" content="How Inkwell uses your writing and website addresses, how optional local AI works and how to remove saved data.">
   <title>Privacy | Inkwell</title>
   <link rel="icon" href="assets/brand-mark.svg">
   <link rel="stylesheet" href="style.css">
@@ -16,15 +16,41 @@
   <nav aria-label="Main"><a href="index.html#try">Try it</a><a href="security.html">Security</a><a href="privacy.html">Privacy</a><a class="install" href="help.html#install">Get Inkwell <span aria-hidden="true">↗</span></a></nav>
 </header>
 <main id="main" class="article">
-<h1>Privacy</h1><p>Inkwell 0.3.1 beta · 27 December 2026</p>
-<h2>The website</h2><p>The demo checks a short draft in browser memory. It makes no AI requests, writes no drafts to storage and sends no writing to the host. Its host receives normal requests for page assets. Other extensions with access to the page may be able to read what you type. There are no analytics or advertising scripts.</p>
-<h2>The extension</h2><p>After you accept the disclosure, Inkwell can detect writing fields on HTTP and HTTPS pages and their frames. Automatic checking waits for a real edit before reading the field. You can also ask for help with selected text. Inkwell skips recognised sensitive fields, including passwords, verification codes and payment details. Custom fields may hide their purpose. Pause checking or disable it on sensitive sites.</p>
-<p>Offline spelling and rules use bundled dictionaries. If you enable AI, passages from supported fields and open documents go to a local Ollama process. Rewrites can include the selection, nearby context and writing goals. The extension restricts these requests to loopback, checks Ollama’s cloud status and does not follow redirects. The local process is a trust boundary. Only run a server you trust.</p>
-<h2>What stays on this computer</h2><p>Browser storage holds documents, earlier recovery copies, personal words and settings. Unsaved journals can remain after a crash. Recent checked passages can stay in memory while the worker runs. Inkwell has no account, analytics, advertising or developer-operated proofreading service.</p>
-<p>On update Inkwell removes saved cloud credentials from extension storage. Revoke old keys with their issuers if you no longer use them.</p>
-<p>Deleting a document from Trash removes the current copy. Earlier versions saved during upgrades and unsaved drafts can remain in browser storage and appear in later backups.</p>
-<p>Export a backup before clearing browser data or removing the extension. Backups, exports and optional folder copies are separate files. A folder you choose may itself be synchronised by another service. Inkwell does not control that service or websites where you type.</p>
-<p><a href="support.html">Contact and security reporting</a></p>
+<h1>Inkwell privacy notice</h1>
+<p>27 December 2026 · GitHub beta 0.3.1 and Chrome Web Store candidate 0.3.2</p>
+<p>Inkwell checks English writing in web forms and in the My Inkwell editor. The default checks run in your browser. The extension has no account, analytics or advertising and sends no drafts to the developer.</p>
+<h2 id="consent">What happens before you agree</h2>
+<p>The browser loads Inkwell on HTTP and HTTPS pages and their embedded frames. It can supply page addresses with extension messages. Proofreading starts only after you agree in Settings.</p>
+<ul>
+<li><strong>0.3.1</strong> can read the tab address before setup to prepare site controls.</li>
+<li><strong>0.3.2</strong> waits until you agree and save before identifying the site. If you upgrade from 0.3.1, it asks again. You can download a local backup from Settings before deciding.</li>
+</ul>
+<h2>On websites</h2>
+<p>Inkwell uses the tab address locally to show the hostname and apply your site exclusions. Turning a site off covers its embedded frames. Subdomains need separate entries. Inkwell uses page and frame addresses to verify the source of requests and limit their frequency. It keeps no browsing history.</p>
+<p>Inkwell reads field labels and attributes to recognise writing areas and skip sensitive fields such as passwords, payment details and verification codes. It also skips recognised search boxes and code editors. Custom fields can hide their purpose.</p>
+<p>After an edit, Inkwell can read the whole field, including earlier text, private messages and personal details. Focus alone does not start automatic checking. You can also request help with a selection. Websites can still autosave your writing. Other extensions with page access can read it too.</p>
+<p>Use the toolbar to pause for 15 minutes, disable a site or switch off <strong>Check my writing</strong>. Disable checking before entering sensitive text.</p>
+<h2>Optional local AI</h2>
+<p><strong>Fetch models</strong> contacts Ollama on your computer. You can do this in Settings after ticking the consent box, before saving. Connection tests can send built-in sample sentences.</p>
+<p>If you enable AI, Inkwell automatically sends passages from supported fields and open documents to Ollama, along with writing preferences and goals. Rewrites and tone reviews can include selected text, nearby context or document text. Skipping corrections inside an address or code sample does not remove it from a passage.</p>
+<p>Inkwell contacts Ollama over HTTP at <code>localhost</code> or <code>127.0.0.1</code>. It rejects redirects and checks that Ollama reports cloud features disabled and the model installed locally. Only use a service you trust. It can see the passages it receives and controls its own logs.</p>
+<p>Choose <strong>Offline dictionary and rules</strong> in Settings to stop sending writing to Ollama.</p>
+<h2>What is saved</h2>
+<ul>
+<li><strong>Browser session.</strong> Inkwell keeps per-tab check status and suggestion counts. Recent passages can remain in memory. It does not turn web forms into saved documents.</li>
+<li><strong>Browser profile.</strong> Inkwell stores your settings, exclusions, dictionary, drafts, imported document text and formatting, goals, Trash and recovery copies. It can retain unsaved edits after a crash.</li>
+<li><strong>Files you choose.</strong> Full backups can include preferences, trashed documents, older versions and unsaved drafts. If you choose a folder, Inkwell remembers access so you can save Markdown copies. A sync service managing that folder may upload them.</li>
+</ul>
+<p>Inkwell adds no encryption to these records, backups or exports. Keep copies somewhere private.</p>
+<h2 id="deletion">How to remove data</h2>
+<p>Delete a document from <strong>Trash</strong> to remove its current copy. Older versions and unsaved edits can remain and appear in later backups. Choose <strong>Forget</strong> in folder settings to disconnect a folder. Delete exported files, backups and synced copies separately.</p>
+<p>Save anything you need before uninstalling. <a href="https://developer.chrome.com/docs/extensions/reference/api/storage">Removing the extension clears its local Chrome storage</a>. Upgrades remove old cloud credentials from Inkwell storage. Revoke old keys with their issuers.</p>
+<h2 id="limited-use">Limited Use</h2>
+<p>Inkwell 0.3.2 uses and transfers user data, including information received through Google APIs, in accordance with the Chrome Web Store User Data Policy and its <a href="https://developer.chrome.com/docs/webstore/program-policies/limited-use">Limited Use requirements</a>.</p>
+<p>Inkwell uses this data only to provide and protect its proofreading and editing features. It does not sell user data, use it for advertising or credit decisions, or send writing to people for review.</p>
+<h2>Website demo and support</h2>
+<p>The demo checks text in memory without AI. It saves no drafts and sends no writing to the host. <a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages#data-collection">GitHub Pages</a> receives page requests and logs visitor IP addresses for security.</p>
+<p>For privacy questions, use <a href="support.html">Inkwell support</a>. GitHub receives what you submit. Public issues are visible to everyone. Use invented examples and <a href="https://github.com/craigmccart/inkwell/security/advisories/new">report suspected data exposure privately</a>.</p>
 </main>
 <footer>
   <span>Inkwell · 0.3.1 beta</span>

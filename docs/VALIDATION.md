@@ -1,5 +1,28 @@
 # Inkwell beta validation
 
+## 0.3.2 Store candidate
+
+Windows, 27 December 2026. The candidate uses the same permissions as 0.3.1 and requires users to accept the revised privacy notice before checking resumes. The GitHub downloads and the signed-in results below still refer to 0.3.1.
+
+### Package tests
+
+The Chrome upload archive contained 43 files. Each extracted file matched the build. The SHA-256 for this specific ZIP is `0934fe4b2d520310b10441b421a93ab4b869538165b2c50e82ece9a83e7a2c17`. Rebuilding can change ZIP metadata.
+
+- TypeScript passed and 602 unit tests passed. Eleven optional local-model tests were skipped. The dependency audit reported no known vulnerabilities and the generated third-party notices matched the checked-in file. Gitleaks found no secrets in either packaged build or the site.
+- In fresh profiles, Chrome 159 and Playwright Chromium each passed 48 installed-extension tests on the extracted Chrome upload. Edge 159 passed 48 on the corresponding Edge package. Each skipped the optional live Ollama test. Tests included a local service reporting cloud features enabled, offline fallback, site controls, a Gmail-style message and a scrolling Lexical editor. These are controlled examples. We did not repeat the signed-in tests on this build.
+- The upgrade test started with previous consent and a saved document. Checking stayed off, a backup was available and the document survived renewed consent. A page open during setup could start checking after opt-in.
+- The static site build verified 91 internal references. Chrome, Edge and Chromium passed the offline demo tests, including keyboard use and light and dark accessibility checks. The Store screenshots came from Chrome running the extracted package with invented writing.
+
+### Keyboard and speech
+
+In the [installed keyboard check](../tests/extension/review-tab.pw.ts), the page reserved Alt+Shift+G and left no space for a badge. Tab reached the underlined suggestion before the next page control. Space opened review with focus on Apply. Escape restored focus to the mark. Shift+Tab returned to the editor, and forward navigation could continue to the next control. The enhanced ordering uses browser support for a popover source. Older browsers and custom editors may differ.
+
+The screen reader status now has a persistent live region separate from the changing button. Keyboard and axe checks cover setup, settings, toolbar, library, document review and offline fallback. Automated checks cannot establish how an announcement sounds. See the [manual test script](RELEASE_CHECKLIST.md#screen-reader-checks).
+
+With Windows Narrator running in a disposable Edge 159 profile, Tab reached the spelling mark for “recieve”. Space opened the dialog and focused Apply. We heard the spelling dialog announced. The focused button included “Spelt r, e, c, e, i, v, e.” Escape returned to the mark and Shift+Tab reached the field. Other windows interrupted speech before we could confirm all seven letters by ear. Windows input was unavailable for a further speech check.
+
+Alt+Shift+G opened review in browser automation. Simulated Windows input did not open it with Narrator on or off, so this does not establish a screen reader conflict. Retest with a physical keyboard, listen for the full correction and get feedback from regular screen reader users. NVDA was not tested.
+
 ## 0.3.1 beta
 
 Windows, 27 December 2026. See the [release notes](RELEASE_NOTES.md) for installation and update instructions.
@@ -28,13 +51,20 @@ The [dialog test](../tests/extension/modal-review.pw.ts) reproduces a composer t
 
 The [scrolling Lexical test](../tests/extension/lexical-modal.pw.ts) uses a real Lexical editor with ten paragraphs, a bold heading and a dialog that keeps keyboard focus inside it. In Chrome, Edge and Chromium the underline returned after scrolling back. Alt+Shift+G opened review, Apply updated the editor's saved text, and Ctrl+Z restored the original wording and suggestion. Dismiss left the text, paragraphs, heading and keyboard focus intact.
 
-The [signed-in results below](#signed-in-checks) apply to 0.3.0. The live Facebook and Gmail retest with a second writing extension enabled is still open. No conclusion about another extension causing these issues follows from the local checks.
+### Signed-in retest on 0.3.1
+
+On 27 December 2026 we repeated the editor checks in a signed-in Chrome profile on Windows. All 42 unpacked files matched the released Chrome package before reload. Grammarly was active in both editors. We identified Inkwell by its own review card, keyboard focus and suggestion count. Both editors opened empty and we used invented text.
+
+- **Facebook.** In a 13-paragraph post, Alt+Shift+G focused Apply inside the composer. Scrolling the marked word out of view closed the card and returned focus to the editor. The underline returned under the same word on scrolling back. Applying “should have” changed only “of” to “have”. After checking settled, Ctrl+Z restored the exact original text and the suggestion returned. Tab and Space dismissed it without changing the text or losing editor focus. Inkwell flagged a new occurrence of the same error and left the dismissed one alone. We cleared the sample, verified Post was disabled and closed the empty composer.
+- **Gmail.** Clicking the bold word “recieve” opened Inkwell’s spelling card. Apply corrected it to “receive”. After checking settled, Ctrl+Z restored the original spelling and underline. Alt+Shift+G and Space reapplied the correction. We then corrected a new grammar error, undid just that change and dismissed the suggestion. The heading and corrected word stayed bold, paragraph breaks survived and focus returned to the message body. Recipients and subject stayed blank. Gmail retained an autosaved copy after closing the composer. We moved that test message to the Bin and verified there were no matching messages in Drafts or Sent.
+
+These results agree with the isolated editor tests. The [0.3.0 issues](#signed-in-checks) with undo, scrolling and keyboard focus did not recur in this run. This covers one Chrome setup. We did not isolate network traffic or test pause, site exclusions or model outages on these live sites.
 
 ### Windows Narrator
 
 We used Windows Narrator in a disposable Edge profile with invented text. On development builds of 0.3.1 we heard the consent and mode controls, the active draft field, a one-suggestion result, the spelling dialog and its Apply button. Tab and Space opened review and applied a spelling correction. In My Inkwell we heard the suggestions region and used the keyboard to accept a grammar correction. The direct Alt+Shift+G shortcut did not open review during the Narrator check. Tab to the review control and press Space as an alternative.
 
-“Recieve” and “receive” sounded almost identical. Narrator did not read the separate button description in our sample. The packaged build puts the suggested letters in the button name for single words of 2 to 24 letters. Automated checks inspect that name on the page and in My Inkwell. We also confirmed that Windows exposed “Spelt r, e, c, e, i, v, e” on the final Edge build. A spoken recheck of this last change and feedback from regular screen reader users are still needed.
+“Recieve” and “receive” sounded almost identical. Narrator did not read the separate button description in our sample. The packaged build puts the suggested letters in the button name for single words of 2 to 24 letters. Automated checks inspect that name on the page and in My Inkwell. We also confirmed that Windows exposed “Spelt r, e, c, e, i, v, e” on the final Edge build. A spoken recheck and feedback from regular screen reader users were outstanding at release.
 
 ## 0.3.0 beta
 

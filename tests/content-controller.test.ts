@@ -254,7 +254,7 @@ describe('FieldController lifecycle', () => {
 
     expect(host.statusLayer.dataset.state).toBe('error');
     expect(host.statusLayer.textContent).toContain('Could not reach the local model.');
-    expect(host.statusLayer.getAttribute('role')).toBe('alert');
+    expect(host.announcement.getAttribute('role')).toBe('alert');
   });
 
   it('marks a deterministic-only result as partial when the contextual model failed', async () => {

@@ -1,4 +1,14 @@
-# Inkwell 0.3.1 beta
+# Inkwell 0.3.2 Store candidate
+
+27 December 2026 · Prepared for Chrome Web Store review. The downloadable GitHub beta remains 0.3.1.
+
+**Privacy choice.** Inkwell now waits for your agreement before identifying a website for site controls. Existing users need to review the new notice in Settings. You can download a backup of your previous documents before deciding. Store and unpacked versions can have different extension IDs. Back up before switching and keep the old installation until you have checked the restored documents.
+
+**Keyboard review.** In recent Chrome and Edge versions, Tab can move from the writing field to a marked suggestion even when there is no space for a review button. Press Space to open review. Escape closes it. If the marked word regains focus, Shift+Tab takes you back towards the writing field. The checker announces status separately from its review button.
+
+See the [candidate test record](VALIDATION.md#032-store-candidate) for the package and remaining limits.
+
+## Inkwell 0.3.1 beta
 
 27 December 2026 · Chrome and Edge for desktop
 

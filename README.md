@@ -6,13 +6,15 @@ Inkwell checks English spelling and grammar in Chrome and Edge. Pause after typi
 
 **[Try the live demo](https://craigmccart.github.io/inkwell/#try)** · **[Get the beta on GitHub Releases](https://github.com/craigmccart/inkwell/releases)** · [Installation guide](#install-the-extension)
 
-[What changed in 0.3.1](docs/RELEASE_NOTES.md) · [Privacy](PRIVACY.md) · [Test results and limitations](docs/VALIDATION.md#031-beta)
+[Release notes](docs/RELEASE_NOTES.md) · [Privacy](PRIVACY.md) · [Test results and limitations](docs/VALIDATION.md)
 
 ![Inkwell showing a selected spelling correction and a grammar suggestion](docs/store-assets/screenshot-writing-workspace-1280x800.png)
 
 ## Install the extension
 
 Use desktop Chrome or Edge 131 or newer. This beta uses Developer mode. Already using Inkwell? [Back up your drafts before updating](#updating-inkwell).
+
+The GitHub download is 0.3.1. The source tree contains the 0.3.2 Chrome Web Store candidate. The beta reads the current site's hostname before opt-in for site controls. The candidate waits for renewed consent. In both, checking text in web forms and messages requires consent. Read [how Inkwell handles your writing](PRIVACY.md) before installing.
 
 On [GitHub Releases](https://github.com/craigmccart/inkwell/releases), look for the **v0.3.1** pre-release and expand **Assets**. Choose the ZIP for your browser. The **Source code** downloads need a [separate build](#build-from-source).
 
@@ -78,7 +80,7 @@ In AI mode, automatic checks can pass text to Ollama after a pause. Select a pas
 
 The 0.3.1 beta improves how Inkwell follows typing, undo and keyboard focus in web editors. Spelling buttons include a letter-by-letter description for assistive technology. If checking loses its connection and cannot reconnect, save your writing before reloading the tab.
 
-In [signed-in Chrome tests of 0.3.0](https://github.com/craigmccart/inkwell/blob/v0.3.0/docs/VALIDATION.md#signed-in-checks), Apply, undo and Dismiss worked in Gmail and Facebook. Suggestions did not always return after undo. Facebook sometimes lost the review card or missed words in a scrolling post. For longer drafts, try My Inkwell. See the [0.3.1 checks and remaining limits](docs/VALIDATION.md#031-beta).
+In the [signed-in 0.3.1 retest](docs/VALIDATION.md#signed-in-retest-on-031) with Grammarly active, review returned after undo on both sites. Gmail kept rich text intact. In Facebook, Inkwell kept focus inside the composer and restored an underline after scrolling back to the word. These results cover one desktop Chrome setup. For longer drafts, try My Inkwell.
 
 Review every suggested change, especially names, technical terms and dialect choices.
 

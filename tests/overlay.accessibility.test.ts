@@ -115,6 +115,40 @@ describe('in-page overlay accessibility', () => {
     expect(dialog?.textContent).toContain('<script>alert(1)</script>');
   });
 
+  it('offers one keyboard stop per wrapped suggestion while keeping each piece clickable', () => {
+    const host = getOverlayHost();
+    const onPress = vi.fn();
+    const layer = new UnderlineLayer(host, { onPress });
+    const line2 = { ...ANCHOR, top: 60 };
+    layer.render([{ issueId: 'wrap', type: 'grammar', rects: [ANCHOR, line2] }]);
+    const parts = Array.from(host.segLayer.querySelectorAll('button'));
+    expect(parts.map(b => b.tabIndex)).toEqual([0, -1]);
+    expect(parts[0]?.getAttribute('aria-haspopup')).toBe('dialog');
+    parts[1]?.click();
+    expect(onPress).toHaveBeenCalledWith('wrap', line2);
+  });
+
+  it('does not close review on composition or modified Escape, or consume modified Tab', () => {
+    const host = getOverlayHost();
+    const card = new SuggestionCard(host, { onApply: vi.fn(), onDismiss: vi.fn() });
+    const trigger = document.createElement('button');
+    trigger.className = 'ink-seg';
+    host.segLayer.appendChild(trigger);
+    trigger.focus();
+    card.show(spellingIssue(), ANCHOR);
+    for (const init of [
+      { key: 'Escape', isComposing: true },
+      { key: 'Escape', ctrlKey: true },
+      { key: 'Tab', altKey: true, shiftKey: true },
+    ]) {
+      const event = new KeyboardEvent('keydown', { ...init, cancelable: true });
+      expect(window.dispatchEvent(event)).toBe(true);
+      expect(card.visibleIssueId).toBe('spelling-1');
+      expect(host.root.activeElement?.textContent).toBe('Apply');
+    }
+    card.hide();
+  });
+
   it('keeps primary action text at WCAG AA contrast', () => {
     const host = getOverlayHost();
     const card = new SuggestionCard(host, { onApply: vi.fn(), onDismiss: vi.fn() });

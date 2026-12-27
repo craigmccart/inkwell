@@ -5,14 +5,14 @@ import path from 'node:path';
 import { CURRENT_DATA_CONSENT_VERSION, DEFAULT_SETTINGS } from '../lib/settings/schema';
 import { setupChromeMock } from './helpers/chrome-mock';
 
-async function loadOptions(preconsented = false) {
+async function loadOptions(preconsented = false, version = CURRENT_DATA_CONSENT_VERSION) {
   const html = fs.readFileSync(path.resolve('entrypoints/options/index.html'), 'utf8');
   document.documentElement.innerHTML = html;
   const chromeMock = setupChromeMock();
   if (preconsented) {
     chromeMock.store.set('settings', {
       ...DEFAULT_SETTINGS,
-      dataConsentVersion: CURRENT_DATA_CONSENT_VERSION,
+      dataConsentVersion: version,
     });
   }
   const request = vi.fn(async () => true);
@@ -62,7 +62,30 @@ describe('options privacy consent', () => {
     expect(copy).toMatch(/no account/i);
     expect(copy).toMatch(/no telemetry/i);
     expect(copy).toMatch(/no ads/i);
+    expect(copy).toMatch(/tab URL.*site exclusions/i);
+    expect(copy).toMatch(/messages/i);
+    expect(copy).toMatch(/pause checks/i);
+    expect(copy).toMatch(/nearby text/i);
+    expect(copy).toMatch(/does not encrypt/i);
+    expect(document.getElementById('upgrade-backup')?.hidden).toBe(true);
     expect(checkbox.checked).toBe(false);
+  });
+
+  it('offers a manual backup to upgrading users while keeping checking gated', async () => {
+    const { store, local, sendMessage } = await loadOptions(true, 1);
+    expect(document.getElementById('upgrade-backup')?.hidden).toBe(false);
+    expect(document.getElementById('privacy-consent-title')?.textContent).toMatch(/updated privacy/i);
+    expect((document.getElementById('data-consent') as HTMLInputElement).checked).toBe(false);
+    expect(local.get.mock.calls.every(([key]) => key === 'settings')).toBe(true);
+    submit();
+    await vi.waitFor(() => expect(document.getElementById('save-result')?.textContent).toMatch(/consent/i));
+    expect(store.get('settings').dataConsentVersion).toBe(1);
+    expect(sendMessage).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(document.getElementById('save-btn')?.hasAttribute('aria-disabled')).toBe(false));
+    (document.getElementById('data-consent') as HTMLInputElement).checked = true;
+    submit();
+    await vi.waitFor(() => expect(store.get('settings').dataConsentVersion).toBe(CURRENT_DATA_CONSENT_VERSION));
+    expect(document.getElementById('upgrade-backup')?.hidden).toBe(true);
   });
 
   it('does not save, request provider access or test while consent is unchecked', async () => {

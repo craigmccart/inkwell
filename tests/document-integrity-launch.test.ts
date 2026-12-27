@@ -5,13 +5,13 @@ import { createDocument, updateDocument, getDocument, DocumentConflictError, reg
 import { collectBackup, restoreBackup } from '../lib/storage/backup';
 import { buildDocx } from '../lib/export/docx';
 import { extractDocxDocument } from '../lib/import/docx';
-import { DEFAULT_SETTINGS } from '../lib/settings/schema';
+import { CURRENT_DATA_CONSENT_VERSION, DEFAULT_SETTINGS } from '../lib/settings/schema';
 const state=vi.hoisted(()=>({settings:{} as any,saved:vi.fn()}));
 vi.mock('../lib/settings/store',()=>({loadSettings:async()=>state.settings,saveSettings:async(value:unknown)=>state.saved(value)}));
 let stored:Record<string,any>;let listener:any;
 const set=vi.fn(async(values:Record<string,unknown>)=>{Object.assign(stored,values);});
 beforeEach(()=>{
- stored={};set.mockClear();state.saved.mockClear();localStorage.clear();state.settings={...DEFAULT_SETTINGS,dataConsentVersion:1};
+ stored={};set.mockClear();state.saved.mockClear();localStorage.clear();state.settings={...DEFAULT_SETTINGS,dataConsentVersion: CURRENT_DATA_CONSENT_VERSION};
  vi.stubGlobal('chrome',{storage:{local:{get:async(key:string|null)=>key===null?{...stored}:{[key]:stored[key]},set,remove:async()=>{}}},runtime:{id:'test',getURL:(path:string)=>`chrome-extension://test/${path}`,onMessage:{addListener:(fn:any)=>listener=fn}}});
 });
 it('retains literal UTF16 projection including empty paragraphs and CRLF',()=>{
@@ -46,8 +46,8 @@ it('prevalidates the entire backup and preserves current routing and disabled si
  const doc=await createDocument('Draft','hello');const preferences={...DEFAULT_SETTINGS,disabledSites:['imported.example'],cloudAllowedSites:['bad.example']};
  const file=(documents:any[])=>({size:100,text:async()=>JSON.stringify({format:'inkwell-backup',version:1,documents,preferences})}) as File;
  set.mockClear();await expect(restoreBackup(file([doc,{...doc,content:'mismatch'}]))).rejects.toThrow('Nothing was restored');expect(set).not.toHaveBeenCalled();
- state.settings={...DEFAULT_SETTINGS,disabledSites:['current.example'],pauseUntil:0,dataConsentVersion:1};
- await restoreBackup(file([doc]));expect(state.saved.mock.calls[0]![0]).toMatchObject({disabledSites:['current.example','imported.example'],pauseUntil:0,dataConsentVersion:1,provider:DEFAULT_SETTINGS.provider});
+ state.settings={...DEFAULT_SETTINGS,disabledSites:['current.example'],pauseUntil:0,dataConsentVersion: CURRENT_DATA_CONSENT_VERSION};
+ await restoreBackup(file([doc]));expect(state.saved.mock.calls[0]![0]).toMatchObject({disabledSites:['current.example','imported.example'],pauseUntil:0,dataConsentVersion: CURRENT_DATA_CONSENT_VERSION,provider:DEFAULT_SETTINGS.provider});
 });
 it('backs up every original and journal and restores them as new copies',async()=>{
  const doc=await createDocument('Draft','hello');stored['inkwell_original_one']=doc;stored['inkwell_original_two']=doc;stored.apiKey='secret';

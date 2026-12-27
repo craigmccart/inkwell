@@ -28,6 +28,7 @@ const nextSteps = document.getElementById('next-steps')!;
 const consentTitle = document.getElementById('privacy-consent-title')!;
 const consentCheckbox = document.getElementById('data-consent') as HTMLInputElement;
 const consentState = document.getElementById('consent-state')!;
+const backupExisting = document.getElementById('download-existing-backup') as HTMLButtonElement;
 const modeSelect = document.getElementById('checking-mode') as HTMLSelectElement;
 const audienceSelect = document.getElementById('writing-audience') as HTMLSelectElement;
 const purposeSelect = document.getElementById('writing-purpose') as HTMLSelectElement;
@@ -73,14 +74,33 @@ function updateCheckingMode(): void {
 }
 
 function updateConsentUi(accepted: boolean): void {
+  const upgrading = !accepted && current.dataConsentVersion > 0;
+  document.getElementById('upgrade-backup')!.hidden = !upgrading;
   consentPanel.setAttribute('data-state', accepted ? 'accepted' : 'pending');
-  consentTitle.textContent = accepted ? 'Privacy and local processing' : 'Before you start';
+  consentTitle.textContent = accepted ? 'Privacy and local processing' : upgrading ? 'Review the updated privacy notice' : 'Before you start';
   consentCheckbox.checked = accepted;
   consentCheckbox.disabled = accepted;
   consentState.textContent = accepted
     ? 'Privacy choice saved. Inkwell can now check writing when you enable it.'
-    : 'Required before Inkwell can check text or open stored documents.';
+    : 'Required before Inkwell can check text or open documents in My Inkwell.';
 }
+
+// Keep manual backup available on upgrade without reading documents at startup.
+backupExisting.addEventListener('click', async () => {
+  const status = document.getElementById('upgrade-backup-status')!;
+  if (backupExisting.getAttribute('aria-disabled') === 'true') return;
+  backupExisting.setAttribute('aria-disabled', 'true');
+  status.textContent = 'Preparing your backup…';
+  try {
+    const { downloadBackup } = await import('../../lib/storage/backup');
+    await downloadBackup();
+    status.textContent = 'Download requested. Check the file before removing Inkwell.';
+  } catch (error) {
+    status.textContent = error instanceof Error ? error.message : 'Could not create a backup. Keep this installation and try again.';
+  } finally {
+    backupExisting.removeAttribute('aria-disabled');
+  }
+});
 
 function extensionOrigin(): string {
   return chrome.runtime.getURL('').replace(/\/$/, '');

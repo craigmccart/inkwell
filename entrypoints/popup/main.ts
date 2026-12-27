@@ -45,14 +45,11 @@ async function init(): Promise<void> {
   if (!(await chrome.tabs.getCurrent())) {
     document.documentElement.classList.add('toolbar-popup');
   }
-  const [settings, tabs] = await Promise.all([
-    loadSettings(),
-    chrome.tabs.query({ active: true, currentWindow: true }).catch(() => []),
-  ]);
+  const settings = await loadSettings();
   currentSettings = settings;
   const consented = settings.dataConsentVersion >= CURRENT_DATA_CONSENT_VERSION;
-  const tab = tabs[0];
-  try {
+  if (consented) try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     // Chrome may omit even our own page's URL from tabs.query. Extension
     // contexts identify our pages without requesting access to browsing history.
     const contexts = tab?.id != null
@@ -68,11 +65,7 @@ async function init(): Promise<void> {
       document.getElementById('editor-notice')!.hidden = false;
       document.querySelector('.popup-content')?.setAttribute('aria-label', 'My Inkwell');
       openWorkspace.title = 'Return to your open My Inkwell tab';
-      if (!consented) {
-        document.getElementById('editor-notice-title')!.textContent = 'Make yourself at home.';
-        document.getElementById('editor-notice-copy')!.textContent = 'Finish the privacy setup in Settings before opening your documents.';
-        document.querySelector<HTMLElement>('.editor-notice-detail')!.hidden = true;
-      } else if (!settings.enabled) {
+      if (!settings.enabled) {
         document.getElementById('editor-notice-copy')!.textContent = 'You’re already in My Inkwell. Writing checks are currently paused. Turn them back on in Settings when you’re ready.';
         document.querySelector<HTMLElement>('.editor-notice-detail')!.hidden = true;
       }
@@ -87,7 +80,7 @@ async function init(): Promise<void> {
   });
   const offline = settings.checkingMode === 'offline';
   providerLine.textContent = offline ? 'Offline dictionary and rules' : `${PROVIDER_LABELS[settings.provider.kind]} / ${settings.provider.model}`;
-  testBtn.hidden = offline;
+  testBtn.hidden = offline || !consented;
   if (offline) {
     statusHint.textContent = consented ? 'Offline ready. No model connection needed.' : 'Offline checking is ready after privacy setup.';
     statusHint.hidden = false; statusDot.dataset.state = consented ? 'ok' : 'idle';
@@ -105,9 +98,9 @@ async function init(): Promise<void> {
     });
     window.close();
   };
-  refreshMood(settings.enabled);
+  refreshMood(settings.enabled && consented);
 
-  const state = await sendTyped({ t: 'getTabState' }).catch(() => null);
+  const state = consented ? await sendTyped({ t: 'getTabState' }).catch(() => null) : null;
   const activeHost = canonicaliseSiteHost(state?.host ?? '');
   if (state && activeHost) {
     currentHost = activeHost;

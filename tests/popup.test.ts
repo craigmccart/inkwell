@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import { setupChromeMock } from './helpers/chrome-mock';
-import { DEFAULT_SETTINGS } from '../lib/settings/schema';
+import { CURRENT_DATA_CONSENT_VERSION, DEFAULT_SETTINGS } from '../lib/settings/schema';
 
 const chromeMock = setupChromeMock();
 
@@ -11,6 +11,7 @@ describe('popup workspace navigation', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.resetModules();
+    chromeMock.store.clear();
     const htmlPath = path.resolve(__dirname, '../entrypoints/popup/index.html');
     document.body.innerHTML = fs.readFileSync(htmlPath, 'utf8').replace(/<script.*<\/script>/g, '');
   });
@@ -30,7 +31,7 @@ describe('popup workspace navigation', () => {
   });
 
   it('recognises its own document editor and reuses that tab', async () => {
-    await chrome.storage.local.set({ settings: { ...DEFAULT_SETTINGS, dataConsentVersion: 1 } });
+    await chrome.storage.local.set({ settings: { ...DEFAULT_SETTINGS, dataConsentVersion: CURRENT_DATA_CONSENT_VERSION } });
     vi.mocked(chrome.tabs.query).mockResolvedValueOnce([{ id: 42, url: chrome.runtime.getURL('dashboard.html') + '?source=bookmark' }] as chrome.tabs.Tab[]);
     await import('../entrypoints/popup/main');
     await vi.waitFor(() => expect(document.getElementById('editor-notice')?.hidden).toBe(false));
@@ -47,6 +48,7 @@ describe('popup workspace navigation', () => {
     'chrome-extension://mock-extension-id/options.html',
     'chrome-extension://mock-extension-id/dashboard.html.evil',
   ])('keeps ordinary controls for a different page: %s', async url => {
+    await chrome.storage.local.set({ settings: { ...DEFAULT_SETTINGS, dataConsentVersion: CURRENT_DATA_CONSENT_VERSION } });
     vi.mocked(chrome.tabs.query).mockResolvedValueOnce([{ id: 42, url }] as chrome.tabs.Tab[]);
     await import('../entrypoints/popup/main');
     await vi.waitFor(() => expect(chrome.runtime.sendMessage).toHaveBeenCalled());
@@ -54,12 +56,12 @@ describe('popup workspace navigation', () => {
     expect(document.getElementById('page-controls')?.hidden).toBe(false);
   });
 
-  it.each([false, true])('keeps paused checking and privacy setup clear in the editor popup (consented=%s)', async consented => {
-    await chrome.storage.local.set({ settings: { ...DEFAULT_SETTINGS, enabled: false, dataConsentVersion: consented ? 1 : 0 } });
+  it('keeps paused checking clear in the editor popup', async () => {
+    await chrome.storage.local.set({ settings: { ...DEFAULT_SETTINGS, enabled: false, dataConsentVersion: CURRENT_DATA_CONSENT_VERSION } });
     vi.mocked(chrome.tabs.query).mockResolvedValueOnce([{ id: 42, url: chrome.runtime.getURL('dashboard.html') }] as chrome.tabs.Tab[]);
     await import('../entrypoints/popup/main');
     await vi.waitFor(() => expect(document.getElementById('editor-notice')?.hidden).toBe(false));
-    expect(document.getElementById('editor-notice-copy')?.textContent).toContain(consented ? 'paused' : 'privacy setup');
+    expect(document.getElementById('editor-notice-copy')?.textContent).toContain('paused');
   });
 
   it('persists a quick spelling toggle and dialect choice', async () => {
@@ -91,7 +93,7 @@ describe('popup workspace navigation', () => {
 
   it('does not describe a failed page check as clean writing', async () => {
     await chrome.storage.local.set({
-      settings: { ...DEFAULT_SETTINGS, dataConsentVersion: 1 },
+      settings: { ...DEFAULT_SETTINGS, dataConsentVersion: CURRENT_DATA_CONSENT_VERSION },
     });
     (chrome.runtime.sendMessage as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
       enabled: true,
@@ -111,17 +113,21 @@ describe('popup workspace navigation', () => {
     expect(document.getElementById('issue-line')?.textContent).not.toContain('No suggestions');
   });
 
-  it('prompts for privacy setup before claiming that checking is active', async () => {
-    await chrome.storage.local.remove('settings');
+  it.each([0, 1])('keeps the active tab private until the current disclosure is accepted (consent v%s)', async dataConsentVersion => {
+    await chrome.storage.local.set({ settings: { ...DEFAULT_SETTINGS, dataConsentVersion } });
     await import('../entrypoints/popup/main');
     await vi.waitFor(() => expect(document.getElementById('issue-line')?.hidden).toBe(false));
 
     expect(document.getElementById('issue-line')?.textContent).toContain('privacy setup');
     expect((document.getElementById('toggle-global') as HTMLInputElement).checked).toBe(false);
+    expect(chrome.tabs.query).not.toHaveBeenCalled();
+    expect(chrome.runtime.getContexts).not.toHaveBeenCalled();
+    expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
+    expect(document.getElementById('site-row')?.hidden).toBe(true);
   });
 
   it('pauses checks temporarily without overriding blocked sites', async () => {
-    await chrome.storage.local.set({settings:{...DEFAULT_SETTINGS,dataConsentVersion:1,disabledSites:['private.test']}});
+    await chrome.storage.local.set({settings:{...DEFAULT_SETTINGS,dataConsentVersion: CURRENT_DATA_CONSENT_VERSION,disabledSites:['private.test']}});
     vi.spyOn(window, 'close').mockImplementation(() => {});
     await import('../entrypoints/popup/main');
     const pause = document.getElementById('pause-checks')!;
@@ -133,7 +139,7 @@ describe('popup workspace navigation', () => {
   });
 
   it('shows offline readiness and never offers or performs a connection test', async () => {
-    await chrome.storage.local.set({ settings: { ...DEFAULT_SETTINGS, dataConsentVersion: 1 } });
+    await chrome.storage.local.set({ settings: { ...DEFAULT_SETTINGS, dataConsentVersion: CURRENT_DATA_CONSENT_VERSION } });
     await import('../entrypoints/popup/main');
     await vi.waitFor(() => expect(document.getElementById('provider-line')?.textContent).toBe('Offline dictionary and rules'));
     expect(document.getElementById('test-btn')?.hidden).toBe(true);
@@ -145,7 +151,7 @@ describe('popup workspace navigation', () => {
 
   it('shows a dotted active-tab hostname in canonical form', async () => {
     await chrome.storage.local.set({
-      settings: { ...DEFAULT_SETTINGS, dataConsentVersion: 1 },
+      settings: { ...DEFAULT_SETTINGS, dataConsentVersion: CURRENT_DATA_CONSENT_VERSION },
     });
     (chrome.runtime.sendMessage as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
       enabled: true,
@@ -165,7 +171,7 @@ describe('popup workspace navigation', () => {
     await chrome.storage.local.set({
       settings: {
         ...DEFAULT_SETTINGS,
-        dataConsentVersion: 1,
+        dataConsentVersion: CURRENT_DATA_CONSENT_VERSION,
         disabledSites: ['WRITER.EXAMPLE.'],
       },
     });
