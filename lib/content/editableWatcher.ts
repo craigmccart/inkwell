@@ -1,7 +1,7 @@
 // Focus-driven discovery of editable surfaces. The content script stays inert
 // until the user actually focuses something checkable.
 import { FieldController, type FieldEnv } from './fieldController';
-import { isInkwellOverlayTarget, resolveEditable } from './editablePolicy';
+import { isInkwellOverlayTarget, isManagedTextbox, resolveEditable } from './editablePolicy';
 import { destroyOverlayHost } from './overlay/host';
 
 export interface WatcherHandle {
@@ -70,10 +70,14 @@ export function startWatcher(env: FieldEnv): WatcherHandle {
   };
 
   const onEditableInput = (event: Event): void => {
-    if (!activeController || !activeElement) return;
     const path = typeof event.composedPath === 'function' ? event.composedPath() : [];
     const origin = path[0] ?? event.target;
     if (!(origin instanceof Element)) return;
+    // Some composers acquire their editor attributes after autofocus. Attach
+    // in capture so the first real edit still reaches the field controller.
+    if (event.isTrusted && origin !== activeElement && origin === deepActiveElement() &&
+        isManagedTextbox(origin)) attach(origin);
+    if (!activeController || !activeElement) return;
     const belongsToActive = origin === activeElement || activeElement.contains(origin);
     if (!belongsToActive) return;
 
@@ -86,6 +90,7 @@ export function startWatcher(env: FieldEnv): WatcherHandle {
   document.addEventListener('focusin', onFocusIn, true);
   document.addEventListener('focusout', onFocusOut, true);
   document.addEventListener('beforeinput', onEditableInput, true);
+  document.addEventListener('paste', onEditableInput, true);
   document.addEventListener('input', onEditableInput, true);
   // A field may already be focused when the watcher starts. document.activeElement
   // is retargeted too, so descend through any open shadow roots to the real one.
@@ -97,6 +102,7 @@ export function startWatcher(env: FieldEnv): WatcherHandle {
       document.removeEventListener('focusin', onFocusIn, true);
       document.removeEventListener('focusout', onFocusOut, true);
       document.removeEventListener('beforeinput', onEditableInput, true);
+      document.removeEventListener('paste', onEditableInput, true);
       document.removeEventListener('input', onEditableInput, true);
       deactivateActive();
       destroyOverlayHost();

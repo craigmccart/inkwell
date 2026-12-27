@@ -12,9 +12,16 @@ class TestResizeObserver {
 }
 
 class TestIntersectionObserver {
-  constructor(private callback: IntersectionObserverCallback) {}
+  static latest: TestIntersectionObserver;
+  constructor(private callback: IntersectionObserverCallback) {
+    TestIntersectionObserver.latest = this;
+  }
   observe(target: Element): void {
-    this.callback([{ isIntersecting: true, target } as IntersectionObserverEntry], this as unknown as IntersectionObserver);
+    this.deliver(target, true);
+  }
+  deliver(target: Element, ...states: boolean[]): void {
+    this.callback(states.map(isIntersecting => ({ isIntersecting, target } as IntersectionObserverEntry)),
+      this as unknown as IntersectionObserver);
   }
   disconnect(): void {}
 }
@@ -192,6 +199,35 @@ describe('FieldController lifecycle', () => {
     expect(runtime.reportCount).toHaveBeenLastCalledWith(0);
     expect(getOverlayHost().statusLayer.hidden).toBe(true);
     expect(getOverlayHost().statusLayer.textContent).toBe('');
+  });
+
+  it('uses the latest intersection in a batch and ignores callbacks after a field switch', async () => {
+    const first = setup('First draft.');
+    first.controller.activate();
+    const oldObserver = TestIntersectionObserver.latest;
+    first.controller.deactivate();
+    const next = setup('Next draft.');
+    next.controller.activate();
+    next.input(true);
+    await vi.advanceTimersByTimeAsync(500);
+    const host = getOverlayHost();
+    expect(host.statusLayer.dataset.state).toBe('checking');
+    const observer = TestIntersectionObserver.latest;
+    observer.deliver(next.field, true, false);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(host.statusLayer.hidden).toBe(true);
+    const [requestId, chunkHash, , receive] = next.port.check.mock.calls[0]!;
+    receive({ t: 'result', requestId, chunkHash, issues: [] });
+    observer.deliver(next.field, false, true);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(host.statusLayer.dataset.state).toBe('checked');
+    expect(host.statusLayer.hidden).toBe(false);
+    host.segLayer.appendChild(document.createElement('button'));
+    oldObserver.deliver(first.field, false);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(host.segLayer.childElementCount).toBe(1);
+    expect(next.port.check).toHaveBeenCalledTimes(1);
+    next.controller.deactivate();
   });
 
   it('shows checking and provider failure states beside the active field', async () => {

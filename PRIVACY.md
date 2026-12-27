@@ -1,6 +1,6 @@
 # Inkwell privacy notice
 
-Applies to the 0.3.0 beta. Updated 27 December 2026.
+Applies to the 0.3.1 beta. Updated 27 December 2026.
 
 ## What is checked
 

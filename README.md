@@ -2,11 +2,11 @@
 
 Inkwell checks English spelling and grammar in Chrome and Edge. Pause after typing, click an underline and choose whether to apply the suggestion. For longer drafts, open the built-in editor, **My Inkwell**.
 
-**The 0.3.0 beta works offline by default.** No account or API key is needed. Optional contextual checks and rewriting run on your computer through Ollama.
+**The 0.3.1 beta works offline by default.** No account or API key is needed. Optional contextual checks and rewriting run on your computer through Ollama.
 
 **[Try the live demo](https://craigmccart.github.io/inkwell/#try)** · **[Get the beta on GitHub Releases](https://github.com/craigmccart/inkwell/releases)** · [Installation guide](#install-the-extension)
 
-[Beta notes](docs/RELEASE_NOTES.md) · [Privacy](PRIVACY.md) · [Test results and limitations](docs/VALIDATION.md)
+[What changed in 0.3.1](docs/RELEASE_NOTES.md) · [Privacy](PRIVACY.md) · [Test results and limitations](docs/VALIDATION.md#031-beta)
 
 ![Inkwell showing a selected spelling correction and a grammar suggestion](docs/store-assets/screenshot-writing-workspace-1280x800.png)
 
@@ -14,14 +14,14 @@ Inkwell checks English spelling and grammar in Chrome and Edge. Pause after typi
 
 Use desktop Chrome or Edge 131 or newer. This beta uses Developer mode. Already using Inkwell? [Back up your drafts before updating](#updating-inkwell).
 
-On [GitHub Releases](https://github.com/craigmccart/inkwell/releases), look for the **v0.3.0** pre-release and expand **Assets**. Choose the ZIP for your browser. The **Source code** downloads need a [separate build](#build-from-source).
+On [GitHub Releases](https://github.com/craigmccart/inkwell/releases), look for the **v0.3.1** pre-release and expand **Assets**. Choose the ZIP for your browser. The **Source code** downloads need a [separate build](#build-from-source).
 
 | Browser | Download | Open in the address bar |
 | --- | --- | --- |
-| Chrome | `inkwell-0.3.0-chrome-beta.zip` | `chrome://extensions` |
-| Edge | `inkwell-0.3.0-edge-beta.zip` | `edge://extensions` |
+| Chrome | `inkwell-0.3.1-chrome-beta.zip` | `chrome://extensions` |
+| Edge | `inkwell-0.3.1-edge-beta.zip` | `edge://extensions` |
 
-1. Extract the ZIP to a folder you’ll keep, such as `Documents/Inkwell`. [SHA-256 checksums](docs/VALIDATION.md#beta-zip-sha-256-checksums) are available to verify the download.
+1. Extract the ZIP to a folder you’ll keep, such as `Documents/Inkwell`. [SHA-256 checksums](docs/VALIDATION.md#031-beta) are available to verify the download.
 2. Open the extensions page for your browser. Switch on **Developer mode** and choose **Load unpacked**. Select the folder containing `manifest.json`. For example, if the file is `Documents/Inkwell/manifest.json`, select `Documents/Inkwell`.
 3. In Inkwell Settings, read **Before you start**, tick the consent box if you agree, leave **Offline dictionary and rules** selected and choose **Save settings**. Refresh any tabs that were already open.
 4. In a regular text box on a website, type “I will recieve it.” Pause, then click **recieve** or press **Alt+Shift+G**. Choose **Apply** to change it to **receive**. Try **Ctrl+Z** to undo.
@@ -58,9 +58,9 @@ Start a draft or import TXT, Markdown, DOCX or PDF text. Follow the underlines o
 
 ## Updating Inkwell
 
-Export your drafts before updating. In 0.3.0, **My Inkwell → Settings → Backup and recovery → Download backup** saves up to 50 MiB. If you have an earlier version or exceed the limit, export each document individually. Check that your files open before proceeding.
+Export your drafts before updating. From 0.3.0 onwards, **My Inkwell → Settings → Backup and recovery → Download backup** saves up to 50 MiB. If you have an earlier version or exceed the limit, export each document individually. Check that your files open before proceeding.
 
-Replace the extension files in the same folder and choose **Reload** on the extensions page. Moving the folder can change the extension ID. Removing the extension can erase its data.
+Replace the extension files in the same folder and choose **Reload** on the extensions page. Save any writing in open tabs before refreshing them. Moving the folder can change the extension ID. Removing the extension can erase its data.
 
 Upgrades remove saved cloud credentials from extension storage and move unsupported provider configurations to offline checking. Any old keys remain valid with their issuers until revoked.
 
@@ -76,7 +76,9 @@ In AI mode, automatic checks can pass text to Ollama after a pause. Select a pas
 
 ## Scope
 
-Desktop Chrome and Edge from version 131 are the build target. In [signed-in Chrome tests](docs/VALIDATION.md#signed-in-checks), Apply, undo and Dismiss worked in Gmail and Facebook. After undo a suggestion may take another edit to return. Facebook can lose the review card or miss visible words in a scrolling post. For a longer draft, try My Inkwell. A human screen-reader check is still outstanding.
+The 0.3.1 beta improves how Inkwell follows typing, undo and keyboard focus in web editors. Spelling buttons include a letter-by-letter description for assistive technology. If checking loses its connection and cannot reconnect, save your writing before reloading the tab.
+
+In [signed-in Chrome tests of 0.3.0](https://github.com/craigmccart/inkwell/blob/v0.3.0/docs/VALIDATION.md#signed-in-checks), Apply, undo and Dismiss worked in Gmail and Facebook. Suggestions did not always return after undo. Facebook sometimes lost the review card or missed words in a scrolling post. For longer drafts, try My Inkwell. See the [0.3.1 checks and remaining limits](docs/VALIDATION.md#031-beta).
 
 Review every suggested change, especially names, technical terms and dialect choices.
 

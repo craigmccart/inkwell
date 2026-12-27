@@ -6,6 +6,14 @@ const OVERLAY_CSS = `
 .ink-layer {
   all: initial;
 }
+.ink-layer:popover-open {
+  position: fixed;
+  inset: 0 auto auto 0;
+  width: 0;
+  height: 0;
+  overflow: visible;
+  pointer-events: none;
+}
 .ink-seg {
   all: unset;
   position: fixed;
@@ -228,6 +236,26 @@ export interface OverlayHost {
 }
 
 let singleton: OverlayHost | null = null;
+
+// A dialog may redirect focus outside its subtree back to its own controls.
+// Keep our closed root inside that boundary, always outside the editor. The
+// inner popover keeps fixed coordinates relative to the viewport even when
+// the dialog clips overflow or an ancestor uses a transform.
+export function mountOverlayFor(field: HTMLElement | null): void {
+  if (!singleton) return;
+  const { hostEl, root } = singleton;
+  const dialog = field?.parentElement?.closest<HTMLElement>('dialog[open], [role="dialog"]');
+  const parent = dialog && !dialog.isContentEditable && dialog.getRootNode() === document
+    ? dialog : document.documentElement;
+  if (hostEl.parentElement === parent) return;
+  const layer = root.querySelector<HTMLElement>('.ink-layer')!;
+  layer.removeAttribute('popover');
+  parent.appendChild(hostEl);
+  if (parent === dialog && layer.isConnected && layer.showPopover) {
+    layer.popover = 'manual';
+    layer.showPopover();
+  }
+}
 
 export function getOverlayHost(): OverlayHost {
   if (singleton && singleton.hostEl.isConnected) return singleton;

@@ -1,4 +1,5 @@
 import type { DocIssue, Rect } from '../types';
+import { correctionLabel } from '../../ui/spellingDescription';
 import type { OverlayHost } from './host';
 import { TYPE_COLORS, TYPE_LABELS } from './underlines';
 
@@ -119,9 +120,7 @@ export class SuggestionCard {
     applyBtn.type = 'button';
     applyBtn.className = 'ink-card-btn ink-card-btn-apply';
     applyBtn.textContent = 'Apply';
-    applyBtn.setAttribute('aria-label', issue.replacement
-      ? `Apply change from ${issue.original} to ${issue.replacement}`
-      : `Apply removal of ${issue.original}`);
+    applyBtn.setAttribute('aria-label', correctionLabel('Apply', issue));
     const dismissBtn = document.createElement('button');
     dismissBtn.type = 'button';
     dismissBtn.className = 'ink-card-btn ink-card-btn-dismiss';

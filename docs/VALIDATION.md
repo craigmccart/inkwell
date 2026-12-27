@@ -1,4 +1,42 @@
-# Inkwell 0.3.0 beta validation
+# Inkwell beta validation
+
+## 0.3.1 beta
+
+Windows, 27 December 2026. See the [release notes](RELEASE_NOTES.md) for installation and update instructions.
+
+### Downloads
+
+Each extracted ZIP matched all 42 files in its browser build. The extension permissions are unchanged from 0.3.0.
+
+```text
+d96a9f484e6a3eb9074b2fe853d4dffe8e6213d8c529a1a64a9c3eeeb03a31d1  inkwell-0.3.1-chrome-beta.zip
+66a23e423253c2aa8733977c7037cd0d3c2394a6609c2cb449130c62ccdc99eb  inkwell-0.3.1-edge-beta.zip
+```
+
+### Checks on 0.3.1
+
+- TypeScript passed. The default unit suite passed 596 tests and skipped 11 that require a model. The paired model benchmarks further down this page are historical.
+- Each browser passed 47 installed tests in fresh profiles. Chrome and Playwright Chromium used the extracted Chrome ZIP. Edge used the extracted Edge ZIP. Each run covered 46 tests, including a private local Qwen check through Ollama, plus the scrolling Lexical test run separately. We compared all 42 files per package again after testing.
+- The offline demo passed editing, undo, keyboard, long sample and light and dark accessibility checks in Chrome, Edge and Chromium without remote requests. The site build checked 87 internal file references.
+- npm audit reported zero known vulnerabilities. Gitleaks found no secrets in the extracted extensions or built site. The regenerated third-party notices matched the packaged copy.
+
+### Web editors
+
+The [Gmail test](../tests/extension/gmail-body.pw.ts) serves a local page at the Gmail origin. It checks that the message body keeps bold text through Apply, undo, a second Apply and another correction. It excludes the recipient field, a security code, a disabled field and a lookalike origin.
+
+The [dialog test](../tests/extension/modal-review.pw.ts) reproduces a composer that redirects focus to Close when a control sits outside it. It checks keyboard review, a focused underline during scrolling, the card closing when its word leaves view and focus returning to the editor. The [managed input test](../tests/extension/managed-input.pw.ts) covers late editor setup, cancelled typing, untrusted events and prefilled text.
+
+The [scrolling Lexical test](../tests/extension/lexical-modal.pw.ts) uses a real Lexical editor with ten paragraphs, a bold heading and a dialog that keeps keyboard focus inside it. In Chrome, Edge and Chromium the underline returned after scrolling back. Alt+Shift+G opened review, Apply updated the editor's saved text, and Ctrl+Z restored the original wording and suggestion. Dismiss left the text, paragraphs, heading and keyboard focus intact.
+
+The [signed-in results below](#signed-in-checks) apply to 0.3.0. The live Facebook and Gmail retest with a second writing extension enabled is still open. No conclusion about another extension causing these issues follows from the local checks.
+
+### Windows Narrator
+
+We used Windows Narrator in a disposable Edge profile with invented text. On development builds of 0.3.1 we heard the consent and mode controls, the active draft field, a one-suggestion result, the spelling dialog and its Apply button. Tab and Space opened review and applied a spelling correction. In My Inkwell we heard the suggestions region and used the keyboard to accept a grammar correction. The direct Alt+Shift+G shortcut did not open review during the Narrator check. Tab to the review control and press Space as an alternative.
+
+“Recieve” and “receive” sounded almost identical. Narrator did not read the separate button description in our sample. The packaged build puts the suggested letters in the button name for single words of 2 to 24 letters. Automated checks inspect that name on the page and in My Inkwell. We also confirmed that Windows exposed “Spelt r, e, c, e, i, v, e” on the final Edge build. A spoken recheck of this last change and feedback from regular screen reader users are still needed.
+
+## 0.3.0 beta
 
 Windows, 27 December 2026. The installed tests and browser timings below cover the two 0.3.0 beta ZIPs identified by their checksums. We ran the separate model benchmark on [11bd61c](https://github.com/craigmccart/inkwell/commit/11bd61ccb9b626e0c5a9bfe3926685667dfeef3a). The subsequent Gmail and Lexical changes affect the content script and leave that checker unchanged. See the [test guide](../TEST_INFRA.md), [installation notes](RELEASE_NOTES.md) and [release checklist](RELEASE_CHECKLIST.md).
 
@@ -87,4 +125,4 @@ On 27 December 2026 we used desktop Chrome 159 on Windows with offline checking 
 - **Gmail.** The message body disabled native spellchecking, which had prevented Inkwell from attaching. The exception now requires the Gmail origin and the rich message body attributes. A [local fixture](../tests/extension/gmail-body.pw.ts) checks lookalike origins, recipients and excluded fields. In the live editor, clicking a marked word and pressing Alt+Shift+G both opened review. Apply corrected “recieve” to “receive”. Ctrl+Z restored the original spelling. Bold text and paragraph breaks survived. Dismiss left the text unchanged and the caret in the editor. After undo the suggestion did not always return. The recipient and subject stayed empty. The test drafts were discarded and a search found no matching drafts.
 - **Facebook.** Inkwell detected two issues across paragraphs. Clicking the marked word on the final line of a 13-line post and applying “teh” to “the” changed just that word. Ctrl+Z restored the original text. Dismiss worked in a fresh post. The keyboard card could disappear, scrolling a longer post could lose the highlight and the review did not consistently refresh after undo or repeated edits. We cleared the samples, checked that Post was disabled and closed the empty composers.
 
-These observations cover a single browser setup. We checked the extension for reported errors but did not isolate traffic from the signed-in sites and other extensions. A human screen-reader pass and further checks of scrolling and keyboard focus remain open. See the [manual checks](RELEASE_CHECKLIST.md#manual-checks).
+These observations cover a single browser setup. We checked the extension for reported errors but did not isolate traffic from the signed-in sites and other extensions. A human screen-reader pass and further checks of scrolling and keyboard focus remain open. See the [manual checks](https://github.com/craigmccart/inkwell/blob/v0.3.0/docs/RELEASE_CHECKLIST.md#manual-checks).

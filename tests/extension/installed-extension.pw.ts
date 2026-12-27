@@ -590,6 +590,9 @@ test('the installed extension checks and fixes common web editor types', async (
       await cdp.send('DOM.enable');
       const body = page.getByRole('textbox', { name: 'Message Body' });
       await body.click();
+      // Settings arrive asynchronously. Edits made before the watcher starts
+      // are treated as prefilled text and must stay unchecked.
+      await expect(page.locator('inkwell-overlay')).toBeAttached();
       await body.press('ControlOrMeta+End');
       await body.press('Enter');
       await page.keyboard.type('I will recieve the notes.');
